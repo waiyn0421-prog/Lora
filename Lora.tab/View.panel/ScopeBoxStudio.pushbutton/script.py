@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Lora | Scope Box Studio. Targets Revit 2023-2026; live qualification pending."""
+"""Lora | Scope Box Studio. Preview for Revit 2024-2025; live qualification pending."""
 import os
 import sys
 from pyrevit import script

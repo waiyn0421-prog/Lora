@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Lora Scope Box Studio: native assisted creation, alignment, extents, assignment.
 
-Revit 2023-2026 target. Revit native placement is deliberately interactive.
+Revit 2024-2025 owner-authorized preview; live host qualification pending.
+Revit native placement is deliberately interactive.
 Never resize an XY scope box with unsupported geometry or replace it with a proxy.
 """
 from __future__ import print_function
@@ -16,7 +17,8 @@ from LoraDialogTheme import lora_alert, lora_confirm, lora_select_from_list, lor
 from System.Windows.Markup import XamlReader
 import LoraScopeBoxGeometry as g
 
-TITLE = 'Lora | Scope Box Studio'
+TITLE = 'Lora | Scope Box Studio (2024-2025 Preview)'
+PREVIEW_VERSIONS = (2024, 2025)
 DRAFT_KEY = 'LORA_SCOPE_BOX_STUDIO_DRAFT_V1'
 NS = 'http://schemas.microsoft.com/winfx/2006/xaml/presentation'
 logger = script.get_logger()
@@ -91,6 +93,7 @@ def field_window(heading, description, specs, validate):
  </Grid></Grid>
 </Window>'''
     w = XamlReader.Parse(xaml)
+    w.Title = TITLE
     w.FindName('Heading').Text = heading
     w.FindName('Description').Text = description
     body = w.FindName('Fields')
@@ -774,8 +777,8 @@ def run():
         alert('Open an editable Revit project (not a family or read-only document).', True)
         return
     version = int(doc.Application.VersionNumber)
-    if version < 2023 or version > 2026:
-        alert('This pilot targets Revit 2023-2026. Detected %s. Later releases require separate qualification.' % version, True)
+    if version not in PREVIEW_VERSIONS:
+        alert('Scope Box Studio preview is enabled only for Revit 2024 and 2025. Detected %s. Other versions are deferred; other Lora commands are unchanged.' % version, True)
         return
     studio = Studio(doc, uidoc, HOST_APP.uiapp)
     actions = [
@@ -789,7 +792,7 @@ def run():
         ('Cancel guided creation - remove guide lines', studio.cancel),
         ('Discard pending record - no model changes', studio.discard)]
     try:
-        picked = choose([label for label, func in actions], 'Scope Box Studio')
+        picked = choose([label for label, func in actions], 'Scope Box Studio | 2024-2025 Preview')
         if picked:
             dict(actions)[picked]()
     except OperationCanceledException:

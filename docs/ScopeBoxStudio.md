@@ -1,8 +1,10 @@
-# Scope Box Studio — V1.0.0 release candidate
+# Scope Box Studio — V1.0.0 preview (Revit 2024–2025)
 
 **Location:** Lora → View → Scope Box Studio  
-**Target:** Revit 2023–2026 with an attached pyRevit engine able to load Lora's existing WPF dialogs.  
-**Qualification status:** Offline geometry/control-flow checks passed. Live Revit and WPF smoke tests are still required in **each** target version. Do not merge to main or distribute as production-qualified until they pass.
+**Preview availability:** Revit 2024 and 2025 with an attached pyRevit engine able to load Lora's existing WPF dialogs. Revit 2023, 2026 and other versions are deferred; other Lora commands are unchanged.  
+**Qualification status:** The owner explicitly authorized publication of the preview without live version-compatibility testing. Earlier offline geometry/control-flow checks passed; no live Revit or WPF qualification is claimed, including for 2024 and 2025. Use in a disposable project copy first; do not describe this as production-qualified.
+
+**Update:** Existing users tracking `main` can close Revit, run `pyrevit extensions update Lora`, and reopen Revit. New users can install with `pyrevit extend ui Lora https://github.com/waiyn0421-prog/Lora.git --branch=main`.
 
 ## What it does
 
@@ -23,7 +25,7 @@ The tool uses existing Lora navy/violet WPF theme helpers and a matching setting
 2. Select the geometry, give the new box a unique name, choose bottom/top levels and optional offsets (mm).
 3. Check the numeric footprint/elevations in the preview; click **Prepare guide**.
 4. The tool creates four temporary violet detail lines forming a staging rectangle in the active plan's right/up coordinate system. Revit's native Scope Box command is posted if available. Otherwise open **View → Scope Box** manually.
-5. Snap to the two opposite corners of that guide. **Use the exact guide dimensions**. In Revit 2023, specify the shown exact height during native creation in project length units. In 2024–2026, the command tries the exposed Height parameter during finalization.
+5. Snap to the two opposite corners of that guide. **Use the exact guide dimensions**. The Revit 2024–2025 preview tries the exposed Height parameter during finalization.
 6. Press Esc to exit native drawing. Select the newly created scope box (Tab can help), re-open Studio and choose **Finalize**. Confirm the box and target. A success message gives actual verified extents.
 7. Inspect in 3D and in an assigned plan. Source lines are kept unless explicitly opted in to deletion.
 8. If footprint mismatch is reported, fix the native width/length with native grips or create a correctly sized native box using the guide, then retry. Do not rotate or resize existing project scope boxes to compensate. If height cannot be set, set it natively, then retry.
@@ -33,15 +35,15 @@ The native command and guide transaction are separate Undo steps; the Finalize t
 ## API constraints and safeguards
 
 - The public Revit API does not expose arbitrary XY scope-box creation or resizing. Native interactive placement is required. No keyboard automation, journal playback, unsupported reflection or fake scope-box family is used.
-- Revit 2023: native initial height or native grip adjustment if the current height differs from target; the tool can move a correctly sized box vertically. Revit 2024+ tries the guarded `VOLUME_OF_INTEREST_HEIGHT` built-in parameter if writable. If unavailable, it requires manual native height adjustment, then verifies.
+- Revit 2024 and 2025: tries the guarded `VOLUME_OF_INTEREST_HEIGHT` built-in parameter if writable. If unavailable, it requires manual native height adjustment, then verifies. Earlier/later versions are not enabled in this preview.
 - Geometry is read from scope-box line/solid edge vertices, not an axis-aligned bounding box. A rectangular prism must be recognized; unexpected geometry is refused.
 - Rectangle and elevation tolerances: 1 mm for point/plane checks, 2 mm for final side/corner/elevation verification, 0.05 degrees for rectangular input angle checks. Existing pinned/other-owned boxes are refused. Moving existing boxes may affect assigned datum/view extents; confirm explicitly.
 - Selected levels use ProjectElevation, independent of the level's shared/project display mode. Projects with a vertically displaced project base point are deliberately refused for level-based height operations pending coordinate qualification. Rotated/reference links use the loaded link transform; linked scope-box geometry and linked element edges are not included (select a straight linked grid/curve instead).
 - No automatic changes to source lines by default. Optional deletion verifies their recorded unique IDs and geometry, and rolls back if Revit would delete additional dependent elements. Native name and assignment writes use language-independent built-in parameters.
 - One pending draft per session. Document identity, original view, prior scope boxes and line unique IDs are checked. A previously existing box cannot be finalized as a new creation.
 - A guide requires an editable plan that permits creating detail curves and element overrides. If native creation is not available, use an eligible view. If the native command cannot be posted, manual launch is supported. PickPoint requires a suitable plan work plane.
-- The shared Lora picker/theme and WPF controls are not runtime-tested here; actual display, scope-box geometry and native placement are release blockers until verified.
-- Future Revit releases beyond 2026 are not advertised without separate qualification.
+- The shared Lora picker/theme and WPF controls are not runtime-tested here; actual display, scope-box geometry and native placement are still unqualified. The owner authorized preview distribution, not production qualification.
+- Revit versions other than 2024 and 2025 are deferred.
 
 ## Revit API / pyRevit references
 
@@ -60,24 +62,24 @@ python -m unittest discover -s tests -v
 ```
 The initial run: 36 offline tests passed, including 300 deterministic randomized rotated footprint trials; eight tests use fake host objects for transaction/height/draft guards. Python 2 grammar parsing and Python 3 AST/bytecode compilation were also checked for production code, and the XAML was XML-parsed. This is not IronPython, Revit or WPF runtime validation.
 
-## Mandatory live qualification checklist
+## Recommended future live qualification checklist
 
 Record exact Revit build, pyRevit version/engine, input RVT type, before/after geometry, and PASS/FAIL with screenshots or journal evidence. Use disposable non-workshared project copies first.
 
-| Case | 2023 | 2024 | 2025 | 2026 |
-|---|---|---|---|---|
-| Ribbon icon and all dialogs load; Cancel exits without errors | Pending | Pending | Pending | Pending |
-| Four lines: axis-aligned and 27.5° rotated; shuffled order | Pending | Pending | Pending | Pending |
-| Three points: rotated and opposite side of first edge | Pending | Pending | Pending | Pending |
-| Native guide snaps; manually launch command fallback | Pending | Pending | Pending | Pending |
-| Native footprint mismatch refuses without modifying old box | Pending | Pending | Pending | Pending |
-| Level offsets: -500/+1000 mm; confirm native height handling | Pending | Pending | Pending | Pending |
-| Height change on existing box; 2023 native fallback | Pending | Pending | Pending | Pending |
-| Alignment to straight grid, wall, linked grid; perpendicular/offset | Pending | Pending | Pending | Pending |
-| Name, inspect, batch assignment, Undo, pinned box rejection | Pending | Pending | Pending | Pending |
-| Wrong doc / no levels / read-only / bad references / cancelled pick | Pending | Pending | Pending | Pending |
-| Guide/source deletion: opt-in, cancel, missing/edited and dependent cases | Pending | Pending | Pending | Pending |
-| Rotation with true-north plan; metric/imperial and large coordinates | Pending | Pending | Pending | Pending |
-| Workshared ownership and assigned datums — after non-workshared validation | Pending | Pending | Pending | Pending |
+| Case | 2024 | 2025 |
+|---|---|---|
+| Ribbon icon and all dialogs load; Cancel exits without errors | Deferred | Deferred |
+| Four lines: axis-aligned and 27.5° rotated; shuffled order | Deferred | Deferred |
+| Three points: rotated and opposite side of first edge | Deferred | Deferred |
+| Native guide snaps; manually launch command fallback | Deferred | Deferred |
+| Native footprint mismatch refuses without modifying old box | Deferred | Deferred |
+| Level offsets: -500/+1000 mm; confirm native height handling | Deferred | Deferred |
+| Height change on existing box; manual native fallback | Deferred | Deferred |
+| Alignment to straight grid, wall, linked grid; perpendicular/offset | Deferred | Deferred |
+| Name, inspect, batch assignment, Undo, pinned box rejection | Deferred | Deferred |
+| Wrong doc / no levels / read-only / bad references / cancelled pick | Deferred | Deferred |
+| Guide/source deletion: opt-in, cancel, missing/edited and dependent cases | Deferred | Deferred |
+| Rotation with true-north plan; metric/imperial and large coordinates | Deferred | Deferred |
+| Workshared ownership and assigned datums — after non-workshared validation | Deferred | Deferred |
 
-Acceptance: output remains a native scope box; positions match expected footprint corners and vertical elevations within 2 mm; no unrelated model changes; no unhandled exceptions; no orphan guides after successful finalization or normal cancellation. Pending cases prevent production release.
+Acceptance: output remains a native scope box; positions match expected footprint corners and vertical elevations within 2 mm; no unrelated model changes; no unhandled exceptions; no orphan guides after successful finalization or normal cancellation. These cases remain deferred at the owner's request; until verified, this remains a preview.
