@@ -1,0 +1,4 @@
+title: Scope Box Studio
+tooltip: Create guided native scope boxes, align to straight references, set level-based extents and assign scope boxes.
+author: Lora
+engine: {persistent: false, clean: true}
