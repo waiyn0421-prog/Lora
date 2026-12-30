@@ -1,4 +1,4 @@
 title: Scope Box Studio
-tooltip: "Revit 2024-2025 preview (live testing deferred). Create guided native scope boxes, align to straight references, set level-based extents and assign scope boxes."
+tooltip: "Revit 2024-2025 preview v1.0.1 (live testing deferred). Create guided native scope boxes, align to straight references, set level-based extents and assign scope boxes."
 author: Lora
 engine: {persistent: false, clean: true}

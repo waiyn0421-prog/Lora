@@ -17,7 +17,7 @@ from LoraDialogTheme import lora_alert, lora_confirm, lora_select_from_list, lor
 from System.Windows.Markup import XamlReader
 import LoraScopeBoxGeometry as g
 
-TITLE = 'Lora | Scope Box Studio (2024-2025 Preview)'
+TITLE = 'Lora | Scope Box Studio (2024-2025 Preview v1.0.1)'
 PREVIEW_VERSIONS = (2024, 2025)
 DRAFT_KEY = 'LORA_SCOPE_BOX_STUDIO_DRAFT_V1'
 NS = 'http://schemas.microsoft.com/winfx/2006/xaml/presentation'
@@ -32,16 +32,22 @@ def tuple3(p):
     return (float(p.X), float(p.Y), float(p.Z))
 
 
+def offset_text(value):
+    # IronPython may reject float precision on integer-valued defaults (0, 3000).
+    # Explicit conversion and percent formatting are compatible with Python 2.7.
+    return '%.3f' % float(value)
+
+
 def mm(value):
-    return '{:,.2f} mm'.format(value * g.MM_PER_FOOT)
+    return '%.2f mm' % (float(value) * g.MM_PER_FOOT)
 
 
 def report(box):
     r = box['rect']
-    return ('Length / width: {0} x {1}\nCenter (internal XY): {2}, {3}\n'
-            'Axis angle (internal X): {4:.3f} deg\nBottom: {5}\nTop: {6}\nHeight: {7}').format(
+    return ('Length / width: %s x %s\nCenter (internal XY): %s, %s\n'
+            'Axis angle (internal X): %.3f deg\nBottom: %s\nTop: %s\nHeight: %s') % (
                 mm(r['length']), mm(r['width']), mm(r['center'][0]), mm(r['center'][1]),
-                math.degrees(g.angle(r['u'])) % 180.0, mm(box['bottom']),
+                float(math.degrees(g.angle(r['u'])) % 180.0), mm(box['bottom']),
                 mm(box['top']), mm(box['top'] - box['bottom']))
 
 
@@ -304,15 +310,15 @@ class Studio(object):
             bottom = self.view.GenLevel
             above = [lev for lev in levels if self.level_z(lev) > self.level_z(bottom) + g.POS_TOL]
             top = above[0] if above else bottom
-            bo, to = 0, (0 if above else 3000)
+            bo, to = 0.0, (0.0 if above else 3000.0)
         specs = []
         if rect:
             specs.append(('name', 'New scope box name', 'text', 'SB - ', None))
         specs.extend([
             ('bottom', 'Bottom level', 'choice', bottom.UniqueId, choices),
-            ('bo', 'Bottom offset (mm)', 'text', '{:.3f}'.format(bo), None),
+            ('bo', 'Bottom offset (mm)', 'text', offset_text(bo), None),
             ('top', 'Top level', 'choice', top.UniqueId, choices),
-            ('to', 'Top offset (mm)', 'text', '{:.3f}'.format(to), None)])
+            ('to', 'Top offset (mm)', 'text', offset_text(to), None)])
         if rect:
             specs.extend([
                 ('assign', 'Assign new scope box to this plan', 'check', False, None),
@@ -792,7 +798,7 @@ def run():
         ('Cancel guided creation - remove guide lines', studio.cancel),
         ('Discard pending record - no model changes', studio.discard)]
     try:
-        picked = choose([label for label, func in actions], 'Scope Box Studio | 2024-2025 Preview')
+        picked = choose([label for label, func in actions], 'Scope Box Studio | 2024-2025 Preview v1.0.1')
         if picked:
             dict(actions)[picked]()
     except OperationCanceledException:

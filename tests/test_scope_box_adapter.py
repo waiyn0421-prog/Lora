@@ -134,6 +134,54 @@ class AdapterTests(unittest.TestCase):
         self.studio.native_height=lambda h: str(h)
         self.elem=FakeElement(self.studio.doc)
 
+    def test_offset_text_int_float_and_negative(self):
+        class StrictInt(int):
+            def __format__(self, spec):
+                if '.' in spec and 'f' in spec:
+                    raise ValueError('Precision not allowed in integer format specifier')
+                return super().__format__(spec)
+        self.assertEqual(self.module.offset_text(StrictInt(0)), '0.000')
+        self.assertEqual(self.module.offset_text(StrictInt(3000)), '3000.000')
+        self.assertEqual(self.module.offset_text(-125.75), '-125.750')
+        self.assertEqual(self.module.mm(0), '0.00 mm')
+
+    def test_new_settings_zero_offsets_with_two_levels(self):
+        bottom = types.SimpleNamespace(Name='L1', Id=1, UniqueId='L1', ProjectElevation=0)
+        top = types.SimpleNamespace(Name='L2', Id=2, UniqueId='L2', ProjectElevation=10)
+        self.studio.levels = lambda: [bottom, top]
+        self.studio.level_z = lambda level: level.ProjectElevation
+        self.studio.view = types.SimpleNamespace(GenLevel=bottom)
+        with patch.object(self.module, 'field_window', side_effect=lambda title, desc, specs, validate: specs):
+            specs = self.studio.settings(rect=self.studio.doc.box['rect'])
+        fields = {item[0]: item[3] for item in specs}
+        self.assertEqual(fields['bo'], '0.000')
+        self.assertEqual(fields['to'], '0.000')
+        self.assertEqual(fields['top'], 'L2')
+
+    def test_new_settings_single_level_3000mm_fallback(self):
+        level = types.SimpleNamespace(Name='L1', Id=1, UniqueId='L1', ProjectElevation=0)
+        self.studio.levels = lambda: [level]
+        self.studio.level_z = lambda value: value.ProjectElevation
+        self.studio.view = types.SimpleNamespace(GenLevel=level)
+        with patch.object(self.module, 'field_window', side_effect=lambda title, desc, specs, validate: specs):
+            specs = self.studio.settings(rect=self.studio.doc.box['rect'])
+        fields = {item[0]: item[3] for item in specs}
+        self.assertEqual(fields['bo'], '0.000')
+        self.assertEqual(fields['to'], '3000.000')
+
+    def test_existing_settings_signed_offsets_and_report(self):
+        bottom = types.SimpleNamespace(Name='L1', Id=1, UniqueId='L1', ProjectElevation=0)
+        top = types.SimpleNamespace(Name='L2', Id=2, UniqueId='L2', ProjectElevation=10)
+        self.studio.levels = lambda: [bottom, top]
+        self.studio.level_z = lambda level: level.ProjectElevation
+        box = dict(self.studio.doc.box, bottom=-1.0, top=11.0)
+        with patch.object(self.module, 'field_window', side_effect=lambda title, desc, specs, validate: specs):
+            specs = self.studio.settings(existing=box)
+        fields = {item[0]: item[3] for item in specs}
+        self.assertEqual(fields['bo'], '-304.800')
+        self.assertEqual(fields['to'], '304.800')
+        self.assertIn('Axis angle (internal X): 0.000 deg', self.module.report(box))
+
     def test_successful_transaction(self):
         self.assertEqual(self.studio.transaction('test',lambda:23),23)
         self.assertEqual(self.studio.doc.tx.status, Status.Committed)

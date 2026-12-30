@@ -1,10 +1,14 @@
-# Scope Box Studio — V1.0.0 preview (Revit 2024–2025)
+# Scope Box Studio — V1.0.1 preview (Revit 2024–2025)
 
 **Location:** Lora → View → Scope Box Studio  
 **Preview availability:** Revit 2024 and 2025 with an attached pyRevit engine able to load Lora's existing WPF dialogs. Revit 2023, 2026 and other versions are deferred; other Lora commands are unchanged.  
 **Qualification status:** The owner explicitly authorized publication of the preview without live version-compatibility testing. Earlier offline geometry/control-flow checks passed; no live Revit or WPF qualification is claimed, including for 2024 and 2025. Use in a disposable project copy first; do not describe this as production-qualified.
 
 **Update:** Existing users tracking `main` can close Revit, run `pyrevit extensions update Lora`, and reopen Revit. New users can install with `pyrevit extend ui Lora https://github.com/waiyn0421-prog/Lora.git --branch=main`.
+
+## V1.0.1 hotfix
+
+Normalizes numeric display values to floating-point numbers before formatting level offsets, dimensions and angles. This addresses the reported `Precision not allowed in integer format specifier` warning (notably default zero offsets and the single-level fallback). The warning was reported in Revit; 40 offline Scope Box tests passed after this correction, including four new numeric display/settings regression cases. No live Revit rerun was performed. Preview availability remains 2024–2025.
 
 ## What it does
 
