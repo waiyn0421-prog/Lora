@@ -1,3 +1,3 @@
 title: Auto Dim
-tooltip: Preview and create duplicate-aware linear dimensions for straight walls and compatible hosted door/window references. Other categories are scanned but not automatically dimensioned.
+tooltip: Auto Dim Studio V2 - select host or linked RVT sources, choose plan dimension rules, preview and create associative dimension candidates in the host view. Runtime validation required.
 author: HIVE / Lora

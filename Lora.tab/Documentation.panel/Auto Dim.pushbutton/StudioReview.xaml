@@ -1,0 +1,56 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Lora | Review dimensions" Width="990" Height="720" MinWidth="850" MinHeight="560" WindowStartupLocation="CenterOwner" Background="#18191B" Foreground="#F3F0E9" FontFamily="Segoe UI" FontSize="13">
+  <Window.Resources>
+    <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#EDEBE6"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#EDEBE6"/><Setter Property="Margin" Value="4,5"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+    <Style TargetType="Button"><Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="4,2"/><Setter Property="Foreground" Value="#202124"/><Setter Property="Background" Value="#D6D4CE"/></Style>
+  </Window.Resources>
+  <DockPanel Margin="20">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <TextBlock Text="LORA  |  REVIEW DIMENSIONS" Foreground="#D9B566" FontSize="23" FontWeight="SemiBold"/>
+      <TextBlock x:Name="ViewText" Foreground="#B7B5AF" Margin="0,4,0,0"/>
+      <TextBlock Text="Final setting — host linear dimension type" Margin="0,10,0,3" FontWeight="SemiBold" Foreground="#D9B566"/>
+      <ComboBox x:Name="TypeBox" Padding="8,6"/>
+      <TextBlock x:Name="TypeInfo" Margin="0,5,0,0" FontSize="12" Foreground="#B7B5AF"/>
+      <Border BorderBrush="#444444" BorderThickness="1" Background="#232426" HorizontalAlignment="Left" Margin="0,6,0,0">
+        <Canvas Width="300" Height="54">
+          <Line X1="18" Y1="32" X2="282" Y2="32" Stroke="#C9C9C6"/>
+          <Line X1="24" Y1="11" X2="24" Y2="47" Stroke="#AFAFAA"/>
+          <Line X1="276" Y1="11" X2="276" Y2="47" Stroke="#AFAFAA"/>
+          <Line X1="20" Y1="36" X2="28" Y2="28" Stroke="#D9B566" StrokeThickness="1.5"/>
+          <Line X1="272" Y1="36" X2="280" Y2="28" Stroke="#D9B566" StrokeThickness="1.5"/>
+          <TextBlock Canvas.Left="42" Canvas.Top="4" Width="216" TextAlignment="Center" x:Name="SampleLabel" Text="3000" Foreground="#F3F0E9"/>
+        </Canvas>
+      </Border>
+    </StackPanel>
+    <Border DockPanel.Dock="Bottom" Padding="0,10,0,0" BorderBrush="#665637" BorderThickness="0,1,0,0">
+      <DockPanel LastChildFill="False">
+        <TextBlock x:Name="Status" DockPanel.Dock="Left" Width="320" Foreground="#D9B566" VerticalAlignment="Center"/>
+        <Button x:Name="CreateButton" DockPanel.Dock="Right" Content="Create selected dimensions" Background="#D9B566" FontWeight="Bold"/>
+        <Button x:Name="BackButton" DockPanel.Dock="Right" Content="Back to setup"/>
+        <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="Cancel" IsCancel="True"/>
+      </DockPanel>
+    </Border>
+    <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="1.05*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <DockPanel Grid.Column="0" Margin="0,0,12,0">
+        <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,7">
+          <TextBlock DockPanel.Dock="Left" Text="Dimension proposals" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+          <Button x:Name="NoneButton" DockPanel.Dock="Right" Content="Clear"/>
+          <Button x:Name="AllButton" DockPanel.Dock="Right" Content="Check all"/>
+        </DockPanel>
+        <Border BorderBrush="#444444" BorderThickness="1" Background="#232426" Padding="6">
+          <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="ProposalPanel"/></ScrollViewer>
+        </Border>
+      </DockPanel>
+      <Grid Grid.Column="1">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="120"/></Grid.RowDefinitions>
+        <TextBlock Text="Plan-line preview (schematic)" Foreground="#D9B566" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,7"/>
+        <Border Grid.Row="1" BorderThickness="1" BorderBrush="#444444" Background="#232426">
+          <Canvas x:Name="Drawing" ClipToBounds="True"/>
+        </Border>
+        <TextBlock Grid.Row="2" Margin="0,8,0,6" Text="Preflight notes — no model changes have been made." FontWeight="SemiBold"/>
+        <TextBox Grid.Row="3" x:Name="Notes" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#232426" Foreground="#EDEBE6" BorderBrush="#444444" Padding="6"/>
+      </Grid>
+    </Grid>
+  </DockPanel>
+</Window>
