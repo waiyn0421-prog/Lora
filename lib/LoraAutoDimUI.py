@@ -2,12 +2,15 @@
 """Native modal WPF controls; no model changes, no CLR subclass or delayed API callbacks."""
 import io
 import os
-import System
+import clr
+# Same WPF assembly initialization as the other Lora dialogs.
+clr.AddReference("PresentationFramework")
+clr.AddReference("PresentationCore")
+clr.AddReference("WindowsBase")
 from System.Windows.Markup import XamlReader
 from System.Windows.Interop import WindowInteropHelper
 from System.Windows.Controls import CheckBox, Canvas, TextBlock
 from System.Windows.Shapes import Line as WpfLine
-from System.Windows.Media import Brushes
 
 import LoraAutoDim as H
 import LoraAutoDimStudio as E
@@ -188,6 +191,9 @@ def review(directory,uidoc,doc,view,items,types,notes):
 
     def render(*_):
         if busy[0]:return
+        # Update state even before the canvas is measured.
+        c('Status').Text='{} selected | {} duplicate proposals blocked'.format(len(chosen_items()),len(duplicate[0]))
+        c('CreateButton').IsEnabled=bool(chosen_items()) and not scan_blocked[0]
         canvas=c('Drawing');canvas.Children.Clear()
         width,height=float(canvas.ActualWidth),float(canvas.ActualHeight)
         if width<40 or height<40:return
@@ -205,9 +211,7 @@ def review(directory,uidoc,doc,view,items,types,notes):
             line.Y1=height-15-(a[1]-miny)*zoom;line.Y2=height-15-(b[1]-miny)*zoom
             line.Stroke=brush;line.StrokeThickness=thickness;canvas.Children.Add(line)
         for coords,box in zip(lines,boxes):
-            draw(coords[0],coords[1],Brushes.Goldenrod if box.IsEnabled and checked(box) else Brushes.DimGray,2 if box.IsEnabled and checked(box) else 1)
-        c('Status').Text='{} selected | {} duplicate proposals blocked'.format(len(chosen_items()),len(duplicate[0]))
-        c('CreateButton').IsEnabled=bool(chosen_items()) and not scan_blocked[0]
+            draw(coords[0],coords[1],w.FindResource('SelectedDimensionBrush') if box.IsEnabled and checked(box) else w.FindResource('ExcludedDimensionBrush'),2 if box.IsEnabled and checked(box) else 1)
 
     def type_changed(*_):
         if busy[0]:return
