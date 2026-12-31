@@ -145,10 +145,11 @@
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
           <StackPanel Grid.Column="0" Margin="0,0,16,0">
-            <TextBlock FontSize="16" FontWeight="SemiBold" Foreground="#B18CFF" Text="Model sources"/>
+            <TextBlock FontSize="16" FontWeight="SemiBold" Foreground="#B18CFF" Text="Model sources / Revit links"/>
             <Border BorderBrush="#45516F" BorderThickness="1" CornerRadius="8" Background="#1B2437" Padding="8" Margin="0,6,0,10">
               <ScrollViewer MaxHeight="145" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="SourcePanel"/></ScrollViewer>
             </Border>
+            <TextBlock Text="Choose main RVT files. Visible placements are included automatically; nested links are not listed separately." Foreground="#AEB8D0" FontSize="11" Margin="0,0,0,8"/>
             <TextBlock Text="Dimension scope" FontWeight="SemiBold"/>
             <ComboBox x:Name="ScopeBox"/>
             <TextBlock Text="Pick elements: select walls and wanted hosted openings. Pick area: enclosing rectangle only." FontSize="11" Foreground="#AEB8D0"/>
