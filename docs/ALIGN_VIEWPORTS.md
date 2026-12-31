@@ -1,45 +1,75 @@
-# Lora - Align Viewports | v1.0
-Targets Autodesk Revit 2023–2026, pyRevit IronPython 2.7 engine. This is a test candidate, not a qualified production release.
+# Lora – View Aligner Studio 2.0
 
-## Installation
-Use the feature branch ZIP from GitHub (Code > Download ZIP after selecting the feature branch). Close Revit. Back up your installed Lora extension and any local changes. Extract the ZIP outside the installed extension. Copy only the following new items to the root of your existing Lora extension, preserving the paths:
-- `Lora.tab/Documentation.panel/Align Viewports.pushbutton/` (folder with script.py and bundle.yaml)
-- `lib/LoraViewportAlignment.py`
+**Status:** Owner-approved public distribution. 68 offline tests previously passed. At the owner's request, no additional live-host testing is required for this release; actual Revit/pyRevit/WPF compatibility remains unverified.
+**Targets:** Revit 2023, 2024, 2025 and 2026; pyRevit IronPython 2.7. No host version has been verified in development.
 
-No existing files need replacement; don't install a second Lora extension with the same tab. Reopen Revit or reload pyRevit. Find Lora > Documentation > Align Viewports. This candidate uses the standard pyRevit icon and modal selection forms. The extension's existing LoraCore.py is required.
+## Installation and update
 
-## Workflow
-1. Open the sheet with the correct/reference layout. Select the viewport frame (not an activated plan) or pick it in the reference dialog.
-2. Choose model geometry (horizontal plans) or viewport box center.
-3. Choose both axes, X only or Y only.
-4. Select individual target viewports from other sheets. Filter by sheet number or view name; the list includes viewport IDs.
-5. If a target is pinned, choose Skip or temporarily unpin/re-pin.
-6. Inspect the pyRevit preview of X/Y movement in paper mm and the skipped items; confirm only if correct. Cancel leaves the document unchanged.
-7. Visually inspect all affected sheets. Undo once to reverse a successful batch. No automatic sync or save is performed.
+Existing ribbon location is unchanged: **Lora > Documentation > Align Viewports**.
+The command window is called **View Aligner Studio**. The ribbon bundle keeps its existing name, so this is not a second extension.
 
-## Model geometry mode
-The Revit 2023+ model-to-projection and projection-to-sheet transforms are composed. For planar horizontal views with matching projected XY bases, the difference in affine origins is the same sheet translation for every common projected model point. This does not change view crop extents, scales, orientation, title positions relative to their viewport, or model geometry. Split crops, unavailable transforms, nonplan views, mismatched projected scale/orientation and nonhorizontal mappings are rejected rather than approximated. Center mode matches the viewport box center instead; it does not promise matching grid lines when crops differ.
+**New users** — close Revit and run in PowerShell:
 
-Absolute sheet XY coordinates are used in both modes. Use sheets with consistent title-block placement and inspect borders, annotation and overlap. Targets on the same sheet as the fixed reference are excluded. Multiple targets on another single sheet can overlap; the confirmation warns about that case. Schedules are not viewport elements. No layout or collision detection is implemented.
+```powershell
+pyrevit extend ui Lora https://github.com/waiyn0421-prog/Lora.git --branch=main
+```
 
-## Transaction policy
-Preview does not mutate the model. The command checks pinned and worksharing ownership status. It does not force checkout or relinquish. Eligible targets are applied in one transaction, temporarily restoring pinned state where chosen. Position residuals are verified after regeneration (0.1 paper mm tolerance on the selected axes). Any caught write/verification failure aborts the batch, and a failure preprocessor requests rollback for posted failures. A forced modal failure handling option is used; the transaction is explicitly finalized in a finally block. No independent write transactions are committed per viewport. Revit can still refuse edits because of model state, permissions, or host-specific problems. Check the output and Undo state after unexpected errors.
+**Existing users** with a Git-tracked Lora main-branch installation — close Revit and run:
 
-## Qualification checklist
-Run on a disposable non-workshared RVT before a live project, separately in Revit 2023, 2024, 2025 and 2026 with the installed pyRevit IronPython engine:
-- Same scale/orientation plans, identical crops, offset viewport; compare same model grid intersections on sheets.
-- Different crop rectangles and annotations, matching scale/orientation; compare same model grid intersections.
-- Different levels with matching XY orientation; compare a common plan point.
-- Different scale/rotation, split crop; model mode should skip.
-- Center mode including a legend or drafting viewport; check centers.
-- X only, Y only, both axes; verify the unselected axis does not change.
-- Pinned policy skip, then unpin/re-pin; verify final pin status.
-- Cancel preview; verify unchanged positions.
-- Align multiple target sheets; single Undo restores all.
-- Workshared disposable test: a target owned by another user should be skipped; check reference and excluded elements are unchanged.
-- Force a failed batch in a test fixture and verify no partial viewport movement.
+```powershell
+pyrevit extensions update Lora
+```
 
-## Test evidence
-CPython syntax compilation, Python 2 grammar parse, and 10 pure Python / mocked transaction tests passed in the development environment. These tests cover translation, axis selection, mismatch rejection, pin preservation, stale preview, write failure rollback, verification rollback, commit failure and disposal. They do not exercise Revit API, UI, IronPython host binding, actual model geometry, or actual Revit rollback. No live Revit or pyRevit runtime tests have been executed for any supported version. Do not treat this as production-qualified until the host checklist passes.
+Reopen Revit. Do not install a duplicate extension alongside an existing one. Back up any local modifications; never overwrite uncommitted local changes. These commands are distribution instructions, not evidence of an installation test.
 
-API references: Revit 2023 API change notes (https://rvtdocs.com/2023/whats-new/); Autodesk View API overview (https://help.autodesk.com/cloudhelp/2024/ENU/Revit-API/files/Revit_API_Developers_Guide/Basic_Interaction_with_Revit_Elements/Views/Revit_API_Revit_API_Developers_Guide_Basic_Interaction_with_Revit_Elements_Views_About_views_html.html).
+## User workflow
+
+1. Open the reference sheet; deactivate any activated viewport. Preselect one viewport frame or select the fixed reference in Studio's dropdown.
+2. Choose method and X, Y or XY. For edges, choose the horizontal and vertical anchors independently.
+3. Search sheet number, sheet name, view name, level, scale or viewport ID; optionally filter by exact sheet, view type and scale. The list shows 80 matches per page to keep rendering bounded. **Select filtered** checks all matching targets (including other pages); checkboxes persist as filters change. The count shows checked targets outside the current filter. Clear all resets them.
+4. Pinned targets are skipped by default. Explicitly allow temporary unpin/re-pin if required. Targets on the reference sheet, missing views, and schedules are not offered.
+5. Click **Preview Alignment**. Review each target's movement in paper mm and its Ready, Already aligned or Skipped status. Select an individual preview row to see a schematic of its original and proposed viewport box and reported sheet outline (if available). No Revit changes occur at preview.
+6. If there are advisory warnings, inspect them and check the acknowledgment before applying. Modify selection/settings to invalidate the preview and recalculate.
+7. Click **Apply Alignment**. The window closes; the command recollects and verifies reference, selected viewport identities, proof of the preview and affected-sheet layout before any transaction. If changed, stop and reopen Studio. Revit applies the explicit moves in one guarded transaction. Read the final pyRevit output and summary, inspect each changed sheet. Undo once to reverse the batch. There is no automatic save or sync.
+
+Only method, axis and edge-anchor preferences are remembered after a successful commit; no selected element IDs, pinned policy or project contents are persisted.
+
+## Alignment methods
+
+- **Model geometry (plans):** Existing Revit 2023+ model-to-projection and projection-to-sheet transformations are composed. Matching horizontal projected XY bases allow a translation independent of crop and level height. The engine refuses split crops, missing transforms, nonplan or nonhorizontal mappings, and differing projected scale/orientation. No view geometry or crop is modified.
+- **Viewport center:** Match Revit's viewport box center, not model-coordinate geometry. Supports placed viewports that expose a valid center.
+- **Viewport edges:** Use the sheet-space axis-aligned viewport box bounds from GetBoxOutline, excluding viewport labels. Choose Left/Center/Right horizontally and Top/Center/Bottom vertically; XY can combine anchors. X or Y ignores the opposite anchor. A translation is applied to the existing viewport; view rotation, scale and crop are untouched. This aligns bounding-box edges, not arbitrary rotated local crop boundaries, annotation edges, or titles.
+
+All use absolute sheet XY coordinates. Use comparable title-block placement, orientation and sheet setup.
+
+## Preflight and limits
+
+The preview compares proposed final viewport boxes with the reported sheet Outline and the final boxes of other viewports on each affected sheet (including stationary ones). It evaluates simultaneous moves and warns on positive-area overlap above 0.1 paper mm. Unknown/degenerate/unreadable outlines generate warnings. The paper outline is not a drawing-safe margin or usable-title-block region.
+
+The layout check is **advisory**. GetBoxOutline excludes the viewport label. Schedules, title blocks, notes, legends that are not viewport elements, and other sheet content are not modeled as obstacles. Visual review is mandatory. The preview is a schematic, not a rendering of Revit geometry. Model geometry mode does not support elevations/sections; use center or edge instead. No batch multiple-reference mapping or viewport-title alignment in this version.
+
+The existing guarded transaction is retained: precheck ownership, validity and pinned policy; no forced checkout or relinquish; check expected delta again inside the transaction; move via SetBoxCenter; restore pins; regenerate and verify both actual center displacement (including the unused axis) and residual alignment at 0.1 paper mm tolerance. Duplicate or reference-sheet targets are refused. The failure preprocessor requests rollback for posted failures. Caught failures abort the batch; Revit's actual failure handling/rollback must still be verified in host. Inspect Undo state if an unexpected error is reported.
+
+## Offline test evidence
+
+- Baseline: 50 existing tests passed.
+- Candidate: 68 tests passed (18 additional pure-Python and mocked adapter cases). Covered all nine anchor combinations, X/Y/XY, different box sizes, pin restoration, rollback, duplicate/reference-sheet rejection, unknown bounds, simultaneous overlap, outside-sheet warning, read-only preview, status reporting, filter combination and stale preview on changed target/reference/stationary geometry and identity. Existing rollback, geometry and Scope Box tests still pass.
+- Python compilation, Python 2-compatible grammar parsing and XAML XML well-formedness/named-control checks. These are static checks; XML validation does not exercise WPF parsing or CLR event bindings.
+- New 96x96 transparent PNG icon visually inspected at 96 and 32 pixels.
+
+## Optional maintainer qualification reference (not required for installation)
+
+For any future host verification, use a disposable non-workshared RVT and record exact Revit build, pyRevit version and engine. Preserve screenshots, before/after paper coordinates and the result report.
+
+- Launch WPF window; verify controls, layout, resize, keyboard cancel, reference dropdown and ribbon icon. Test screen scaling, long/non-ASCII names, multiple pages, search/filter persistence, select filtered and clear all.
+- Same scale/orientation horizontal plans with identical/different crops, separate levels; compare common grid intersections. Run X, Y and XY. Incompatible scale/rotation and split crops must skip. Model mode should reject nonplan reference.
+- Center alignment for plans, drafting views, sections, elevations and legends. Edge-align differently sized boxes using all anchors; compare actual bounds; verify unselected axis stays fixed.
+- Pinned skip vs explicit temporary unpin/re-pin; verify reference unchanged. Already-aligned targets result in no transaction.
+- Test two moving targets on one sheet, an overlapping stationary viewport, a viewport outside reported sheet outline and unavailable bounds; warnings require acknowledgment. Independently review labels and title blocks.
+- Cancel main window or preview, change settings after preview, and verify no changes.
+- Apply approved batch and undo once; confirm all target positions/pins restore. Force failure in disposable fixture; verify no partial movement; no auto save/sync.
+- In disposable workshared test, verify another-user-owned target is skipped. Do not force checkout.
+- Restart Revit, validate preference persistence and pinned opt-in reset.
+- Confirm existing main users' other Lora tools are unaffected.
+
+API references: [Viewport.GetBoxOutline](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/034750ce-be6c-456b-7f3f-ee0ab5b5e2c0.htm), [View.Outline](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API-MainReference/files/html/43a99f7c-6eb1-efb9-6aff-9540c434f8f2.htm), [pyRevit extension CLI](https://docs.pyrevitlabs.io/latest/cli/extensions/).
