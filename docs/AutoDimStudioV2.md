@@ -1,6 +1,6 @@
-# Lora Auto Dim Studio V2.0 — development review
+# Lora Auto Dim Studio V2.0 — release notes and qualification
 
-**Status:** feature-branch review candidate, not a qualified public release. Target Revit 2023–2026 / pyRevit; native Revit, IronPython, CPython/.NET and WPF runtime have not been exercised in the offline workspace. Do not rely on this candidate for submission drawings until the relevant native tests pass.
+**Release status (31 December 2026):** repository owner authorized distribution through public `main` without requiring prior live Revit testing. The release is offline-tested only, not runtime-qualified. Target Revit 2023–2026 / pyRevit; native Revit, IronPython, CPython/.NET and WPF runtime have not been exercised in the offline workspace. Verify actual dimension values and associated references before relying on them for production or submission drawings. The previous main commit is `a491035de2aea8dafcc43f520933d3d718e2c211`.
 
 ## What is included
 
