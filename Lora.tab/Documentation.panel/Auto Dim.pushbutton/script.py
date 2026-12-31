@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Lora Auto Dim Studio V2.0 | plan dimensioning, review candidate."""
+"""Lora Auto Dim Studio V2.0 | plan dimensioning, Lora navy/violet UI."""
 import os
 import sys
 import json
@@ -14,13 +14,38 @@ LIB=os.path.abspath(os.path.join(ROOT,'..','..','..','lib'))
 if LIB in sys.path:sys.path.remove(LIB)
 sys.path.insert(0,LIB)
 try:
+    import LoraDialogTheme as THEME
+except Exception:
+    THEME=None
+
+def select_dialog(options,title=TITLE,multiselect=False,button_name='Continue'):
+    if THEME is not None:
+        try:
+            picker=THEME.lora_checklist_from_list if multiselect else THEME.lora_select_from_list
+            return picker(options,title=title,button_name=button_name)
+        except Exception:
+            pass
+    return forms.SelectFromList.show(options,title=title,multiselect=multiselect,button_name=button_name)
+
+def alert_dialog(message,title=TITLE,yes=False,no=False):
+    if THEME is not None:
+        try:
+            if yes and no:
+                return THEME.lora_confirm(message,title=title,yes_text='Continue',no_text='Cancel')
+            return THEME.lora_alert(message,title=title)
+        except Exception:
+            pass
+    if yes and no:return forms.alert(message,title=title,yes=True,no=True)
+    return forms.alert(message,title=title)
+
+try:
     # Always load the matching published helpers, not a stale session module.
     for name in ('LoraAutoDimUI','LoraAutoDimStudio','LoraAutoDim'):
         sys.modules.pop(name,None)
     import LoraAutoDim as H
     import LoraAutoDimStudio as E
 except Exception as ex:
-    forms.alert('Cannot load matching Auto Dim Studio helpers. Update the entire Lora extension and reload pyRevit.\n\n{}'.format(ex),title=TITLE)
+    alert_dialog('Cannot load matching Auto Dim Studio helpers. Update the entire Lora extension and reload pyRevit.\n\n{}'.format(ex),title=TITLE)
     script.exit()
 
 def read_config():
@@ -49,17 +74,17 @@ def save_config(settings,presets):
 
 def fallback_setup(rows,view,last):
     labels=dict((r['label'],r['key']) for r in rows if r['state']!='blocked')
-    chosen=forms.SelectFromList.show(sorted(labels),title=TITLE+' | Sources',multiselect=True,button_name='Continue')
+    chosen=select_dialog(sorted(labels),title=TITLE+' | Sources',multiselect=True,button_name='Continue')
     if not chosen:return None
     profiles=dict((a,(b,c)) for a,b,c in E.PROFILE_RULES)
-    profile=forms.SelectFromList.show([p[0] for p in E.PROFILE_RULES],title=TITLE+' | Profile')
+    profile=select_dialog([p[0] for p in E.PROFILE_RULES],title=TITLE+' | Profile')
     if not profile:return None
     rules,cats=profiles[profile]
     if profile=='Custom':
-        cats=forms.SelectFromList.show(list(E.SUPPORTED),title=TITLE+' | Categories',multiselect=True)
+        cats=select_dialog(list(E.SUPPORTED),title=TITLE+' | Categories',multiselect=True)
         if not cats:return None
         mapping=dict((label,key) for key,label,required in E.RULES if set(cats).intersection(required))
-        options=forms.SelectFromList.show(sorted(mapping),title=TITLE+' | Rules',multiselect=True)
+        options=select_dialog(sorted(mapping),title=TITLE+' | Rules',multiselect=True)
         if not options:return None
         rules=[mapping[label] for label in options]
     scope='picked' if 'clear' in rules else 'view'
@@ -67,49 +92,49 @@ def fallback_setup(rows,view,last):
         'scope':scope,'offset':600,'spacing':250,'paper':False,'reverse':False,'avoid':True,'profile':profile},view.Scale)
 
 def fallback_review(doc,view,items,types,notes):
-    label=forms.SelectFromList.show(sorted(types),title=TITLE+' | Final dimension type')
+    label=select_dialog(sorted(types),title=TITLE+' | Final dimension type')
     if not label:return None
     keys,scan=H.existing_dimension_keys(doc,view,types[label])
     if any(n.startswith('Could not scan existing dimensions') for n in scan):
-        forms.alert('\n'.join(scan),title=TITLE);return None
+        alert_dialog('\n'.join(scan),title=TITLE);return None
     filtered=[i for i in items if i['key'] not in keys]
     if not filtered:
-        forms.alert('No new proposals of this dimension type remain.',title=TITLE);return None
+        alert_dialog('No new proposals of this dimension type remain.',title=TITLE);return None
     labels=dict(('{:04d} | {} | {}'.format(n+1,i['rule'],i['owner']),i) for n,i in enumerate(filtered))
-    picks=forms.SelectFromList.show(sorted(labels),title=TITLE+' | Review - check desired proposals',multiselect=True)
+    picks=select_dialog(sorted(labels),title=TITLE+' | Review - check desired proposals',multiselect=True)
     if not picks:return None
-    if not forms.alert('{} proposed dimensions.\n\n{}\n\nCreate selected?'.format(len(picks),'\n'.join((notes+scan)[:15])),yes=True,no=True,title=TITLE):return None
+    if not alert_dialog('{} proposed dimensions.\n\n{}\n\nCreate selected?'.format(len(picks),'\n'.join((notes+scan)[:15])),yes=True,no=True,title=TITLE):return None
     return {'items':[labels[k] for k in picks],'type':types[label],'label':label,'notes':scan}
 
 def run():
     doc,uidoc=revit.doc,revit.uidoc
     view=doc.ActiveView if doc is not None else None
     if view is None or view.ViewType not in (DB.ViewType.FloorPlan,DB.ViewType.CeilingPlan,DB.ViewType.EngineeringPlan) or view.IsTemplate:
-        forms.alert('Open a model floor plan, reflected ceiling plan or structural plan.',title=TITLE);return
+        alert_dialog('Open a model floor plan, reflected ceiling plan or structural plan.',title=TITLE);return
     if doc.IsFamilyDocument or doc.IsReadOnly or doc.IsModifiable:
-        forms.alert('Open an editable host project outside another transaction.',title=TITLE);return
+        alert_dialog('Open an editable host project outside another transaction.',title=TITLE);return
     rows=E.scan_sources(doc,view)
     presets,last=read_config()
     try:
         import LoraAutoDimUI as UI
     except Exception as ex:
-        if not forms.alert('The Studio window could not load under this engine. Use the simpler native list workflow instead?\n\n{}'.format(ex),title=TITLE,yes=True,no=True):return
+        if not alert_dialog('The Studio window could not load under this engine. Use the simpler native list workflow instead?\n\n{}'.format(ex),title=TITLE,yes=True,no=True):return
         UI=None
     while True:
         if UI:
             try:settings=UI.setup(ROOT,uidoc,view,rows,presets,last)
             except Exception as ex:
-                if not forms.alert('Studio setup could not open. Continue with the native list workflow?\n\n{}'.format(ex),title=TITLE,yes=True,no=True):return
+                if not alert_dialog('Studio setup could not open. Continue with the native list workflow?\n\n{}'.format(ex),title=TITLE,yes=True,no=True):return
                 UI=None;settings=fallback_setup(rows,view,last)
         else:settings=fallback_setup(rows,view,last)
         if settings is None:return
         if settings.get('action')=='audit':
-            forms.alert(E.audit_dimensions(doc,view),title=TITLE+' | Read-only dimension audit');return
+            alert_dialog(E.audit_dimensions(doc,view),title=TITLE+' | Read-only dimension audit');return
         settings=E.validate_settings(settings,view.Scale)
         last=settings
         selected=[r for r in rows if r['key'] in settings['sources'] and r['state']!='blocked']
         if not selected:
-            forms.alert('No available model source was selected.',title=TITLE);return
+            alert_dialog('No available model source was selected.',title=TITLE);return
         notes=[r['label']+': '+r['note'] for r in selected if r['note']]
         host_ids=set();linked_refs=[];area=None
         need_links=[r['link'] for r in selected if r['link'] is not None and (r['state']=='manual' or settings['scope']=='picked')]
@@ -133,37 +158,37 @@ def run():
         items,geometry_notes=E.build_proposals(doc,view,sources,settings)
         notes.extend(geometry_notes)
         if not items:
-            if forms.alert('No valid dimensions in this scope.\n\n{}\n\nReturn to setup?'.format('\n'.join(notes[:25])),title=TITLE,yes=True,no=True):
+            if alert_dialog('No valid dimensions in this scope.\n\n{}\n\nReturn to setup?'.format('\n'.join(notes[:25])),title=TITLE,yes=True,no=True):
                 if UI is None:return
                 continue
             return
         types=H.get_dimension_types(doc,view)
         if not types:
-            forms.alert('No host linear dimension type was found. Load or create a linear type in the host project.\n\n{}'.format(H.get_dimension_types.last_diagnostics),title=TITLE);return
+            alert_dialog('No host linear dimension type was found. Load or create a linear type in the host project.\n\n{}'.format(H.get_dimension_types.last_diagnostics),title=TITLE);return
         if UI:
             try:review=UI.review(ROOT,uidoc,doc,view,items,types,notes)
             except Exception as ex:
-                if not forms.alert('Graphical review could not open. Continue using the native proposal list?\n\n{}'.format(ex),title=TITLE,yes=True,no=True):return
+                if not alert_dialog('Graphical review could not open. Continue using the native proposal list?\n\n{}'.format(ex),title=TITLE,yes=True,no=True):return
                 review=fallback_review(doc,view,items,types,notes)
         else:review=fallback_review(doc,view,items,types,notes)
         if not review:return
         if review.get('action')=='back':continue
         if H.id_value(doc.ActiveView.Id)!=H.id_value(view.Id):
-            forms.alert('The host view changed. Run Auto Dim again.',title=TITLE);return
+            alert_dialog('The host view changed. Run Auto Dim again.',title=TITLE);return
         # Repeat the duplicate check at the final commit boundary.
         keys,scan=H.existing_dimension_keys(doc,view,review['type'])
         if any(n.startswith('Could not scan existing dimensions') for n in scan):
-            forms.alert('Duplicate check unavailable; no dimensions created.\n'+'\n'.join(scan),title=TITLE);return
+            alert_dialog('Duplicate check unavailable; no dimensions created.\n'+'\n'.join(scan),title=TITLE);return
         selected_items=[item for item in review['items'] if item['key'] not in keys]
         if not selected_items:
-            forms.alert('No new dimensions remain after final duplicate check.',title=TITLE);return
+            alert_dialog('No new dimensions remain after final duplicate check.',title=TITLE);return
         created,failed,errors=E.commit_proposals(doc,view,selected_items,review['type'])
         config_note=save_config(settings,presets)
         message='Committed dimensions: {}\nCreation failures: {}\nHost dimension type: {}\n\n{}'.format(created,failed,review['label'],'\n'.join(errors))
         if config_note:message+='\n\n'+config_note
         if notes or scan:message+='\n\nPreflight notes:\n'+'\n'.join((notes+scan)[:25])
         message+='\n\nOnly the host view was modified; linked documents were not edited.'
-        forms.alert(message,title=TITLE+' | Result')
+        alert_dialog(message,title=TITLE+' | Result')
         return
 
 try:run()
@@ -171,4 +196,4 @@ except OperationCanceledException:pass
 except Exception as ex:
     try:script.get_logger().exception('Auto Dim Studio failed')
     except Exception:pass
-    forms.alert('Auto Dim Studio stopped. No successful commit is reported for an unsuccessful transaction.\n\n{}'.format(ex),title=TITLE+' | Error')
+    alert_dialog('Auto Dim Studio stopped. No successful commit is reported for an unsuccessful transaction.\n\n{}'.format(ex),title=TITLE+' | Error')

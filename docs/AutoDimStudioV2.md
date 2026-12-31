@@ -1,6 +1,6 @@
-# Lora Auto Dim Studio V2.0 — release notes and qualification
+# Lora Auto Dim Studio V2.0 — development review
 
-**Release status (31 December 2026):** repository owner authorized distribution through public `main` without requiring prior live Revit testing. The release is offline-tested only, not runtime-qualified. Target Revit 2023–2026 / pyRevit; native Revit, IronPython, CPython/.NET and WPF runtime have not been exercised in the offline workspace. Verify actual dimension values and associated references before relying on them for production or submission drawings. The previous main commit is `a491035de2aea8dafcc43f520933d3d718e2c211`.
+**Status:** feature-branch review candidate, not a qualified public release. Target Revit 2023–2026 / pyRevit; native Revit, IronPython, CPython/.NET and WPF runtime have not been exercised in the offline workspace. Do not rely on this candidate for submission drawings until the relevant native tests pass.
 
 ## What is included
 
@@ -19,7 +19,11 @@
 - Read-only active-view linear dimension audit: same-type repeated signatures and unresolved references. It does not remove/recreate any existing dimensions.
 - Local user presets, with general arrangement/exterior/interior/opening/clearance/grid-and-column profiles and personal saved configurations. Named settings and last-used settings are written to pyRevit config after the creation transaction. Source IDs and project-specific type IDs are not persisted. Profiles are drafting aids, not Singapore authority compliance certification.
 - Stable-reference signature checking occurs in review and again before commit. An Autodesk native dimension may reject a converted linked reference. The command tries the recognized dimension wrapper only if parsing preserves the intended link instance/element and canonical tokens. If that proposal returns no native dimension, the verified original wrapper can be retried **after a confirmed subtransaction rollback**. Reference wrapper formats are not a guaranteed public API contract. Creation failures are reported, and only a committed host transaction can report committed dimensions.
-- If the WPF components cannot import/load, an explicit confirmation offers a simpler native-list workflow using default model offsets. It supports profiles and custom categories/rules, but no graphical preview, personal preset controls, or area picker in that fallback.
+- If the WPF components cannot import/load, an explicit confirmation offers a simpler list workflow using default model offsets. The shared Lora checklist, selection and confirmation dialogs are attempted first; native pyRevit dialogs remain the last-resort fallback if shared WPF dialogs fail. It supports profiles and custom categories/rules, but no graphical preview, personal preset controls, or area picker in that fallback.
+
+## Lora UI consistency
+
+The setup and final review windows follow the MEP Tag Creation dialog and LoraDialogTheme's navy/violet palette, Segoe UI, section headings, rounded primary actions, secondary buttons and contrast states. Preview line colors use the same violet and muted slate palette. No dimension geometry, source selection algorithm, type filtering, or transaction behavior was changed by the theme correction. Native Revit pick prompts remain native. Native WPF loading, interactions and screen scaling still require a Windows/Revit environment.
 
 ## Use in a live test
 
