@@ -74,17 +74,72 @@ def validate_settings(settings, scale):
     return result
 
 
-def source_label(link):
-    return 'Host model' if link is None else 'Link: {} [I{}]'.format(link.Name, H.id_value(link.Id))
+def top_level_link_type(link_type):
+    """Only root RevitLinkTypes in the host document are selectable."""
+    if link_type is None:
+        return False
+    try:
+        return not bool(link_type.IsNestedLink)
+    except Exception:
+        try:
+            # GetParentId returns InvalidElementId for a top-level link.
+            parent = link_type.GetParentId()
+            return parent is not None and (int(parent.Value) if hasattr(parent, 'Value') else int(parent.IntegerValue)) == -1
+        except Exception:
+            return False
+
+
+def link_type_name(link_type):
+    # Revit's type name is the Project Browser file label, unlike an instance
+    # Name (which can include placement/workset information).
+    try:
+        name = link_type.Name
+        if name:
+            return name
+    except Exception:
+        pass
+    try:
+        return DB.Element.Name.GetValue(link_type)
+    except Exception:
+        return 'Revit link type {}'.format(H.id_value(link_type.Id))
 
 
 def scan_sources(doc, view):
-    """Return lightweight records; 2023 never enumerates a whole linked document."""
+    """Collect visible DIRECT link instances; root type controls UI grouping.
+    Keep each instance/transform separately for correct dimensions.
+    """
     host = H.get_view_elements(doc, view)
     result = [{'key': 'host', 'label': 'Host model', 'doc': doc, 'link': None, 'transform': None,
-               'elements': host, 'state': 'auto', 'note': ''}]
+               'elements': host, 'state': 'auto', 'note': '', 'group': 'host', 'group_name': 'Host model'}]
+    root_types = {}
+    try:
+        for typ in DB.FilteredElementCollector(doc).OfClass(DB.RevitLinkType).WhereElementIsElementType().ToElements():
+            if top_level_link_type(typ):
+                root_types[H.id_value(typ.Id)] = typ
+    except Exception:
+        # Still identify types individually from visible direct instances.
+        pass
+    seen_types = set()
+    seen_instances = set()
     for link in H.visible_link_instances(doc, view):
-        row = {'key': str(H.id_value(link.Id)), 'label': source_label(link), 'doc': None,
+        try:
+            if not link.Document.Equals(doc):
+                continue
+            typ = doc.GetElement(link.GetTypeId())
+            if not top_level_link_type(typ):
+                continue
+            tid = H.id_value(typ.Id)
+            iid = H.id_value(link.Id)
+            if tid < 0 or iid < 0 or iid in seen_instances:
+                continue
+            seen_instances.add(iid)
+            seen_types.add(tid)
+            name = link_type_name(typ)
+        except Exception:
+            # Unknown link ancestry must not become a selectable source.
+            continue
+        row = {'key': str(iid), 'label': 'Link: {} [I{}]'.format(name, iid),
+               'group': 'type:{}'.format(tid), 'group_name': name, 'doc': None,
                'link': link, 'transform': None, 'elements': [], 'state': 'blocked', 'note': ''}
         result.append(row)
         try:
@@ -117,6 +172,49 @@ def scan_sources(doc, view):
         except Exception as ex:
             row['state'] = 'blocked'
             row['note'] = str(ex)
+    # The browser lists loaded and unloaded root types. Show types without a
+    # visible placement as disabled, never as geometry-bearing host rows.
+    for tid, typ in sorted(root_types.items()):
+        if tid not in seen_types:
+            name = link_type_name(typ)
+            result.append({'key': 'unavailable:{}'.format(tid), 'label': name,
+                           'group': 'type:{}'.format(tid), 'group_name': name,
+                           'doc': None, 'link': None, 'transform': None, 'elements': [],
+                           'state': 'blocked', 'note': 'No visible placement in this view or link unloaded.'})
+    return result
+
+
+def source_groups(rows):
+    """One checkbox per top-level link type. Expand into instance keys internally."""
+    grouped = {}
+    for row in rows:
+        key = row['group']
+        if key not in grouped:
+            grouped[key] = {'key': key, 'name': row['group_name'], 'rows': []}
+        grouped[key]['rows'].append(row)
+    result = sorted(grouped.values(), key=lambda g: (g['key'] != 'host', g['name'].lower(), g['key']))
+    names = {}
+    for group in result:
+        names[group['name'].lower()] = names.get(group['name'].lower(), 0) + 1
+    for group in result:
+        eligible = [r for r in group['rows'] if r['state'] != 'blocked']
+        group['keys'] = [r['key'] for r in eligible]
+        group['enabled'] = bool(eligible)
+        group['default'] = any(r['state'] == 'auto' for r in eligible)
+        group['label'] = group['name']
+        if names[group['name'].lower()] > 1:
+            group['label'] += ' ({})'.format(group['key'])
+        if group['key'] != 'host':
+            count = sum(1 for r in eligible if r['link'] is not None)
+            if count:
+                group['label'] += ' ({} placement{})'.format(count, '' if count == 1 else 's')
+            if any(r['state'] == 'manual' for r in eligible):
+                group['label'] += ' - explicit element picks needed'
+            if not eligible:
+                details = sorted(set(r['note'] for r in group['rows'] if r['note']))
+                group['label'] += ' - ' + '; '.join(details)
+            elif len(eligible) < len(group['rows']):
+                group['label'] += ' - unavailable placements skipped'
     return result
 
 
