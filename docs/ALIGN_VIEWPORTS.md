@@ -1,34 +1,26 @@
-# Lora – View Aligner Studio 2.0 (release candidate)
+# Lora – View Aligner Studio 2.0
 
-**Status:** Offline-tested candidate. Live Autodesk Revit and pyRevit/WPF qualification is required before promoting this feature branch to production.
+**Status:** Owner-approved public distribution. 68 offline tests previously passed. At the owner's request, no additional live-host testing is required for this release; actual Revit/pyRevit/WPF compatibility remains unverified.
 **Targets:** Revit 2023, 2024, 2025 and 2026; pyRevit IronPython 2.7. No host version has been verified in development.
 
-## Installation and release gate
+## Installation and update
 
 Existing ribbon location is unchanged: **Lora > Documentation > Align Viewports**.
 The command window is called **View Aligner Studio**. The ribbon bundle keeps its existing name, so this is not a second extension.
 
-For a **clean, isolated test environment with no existing Lora extension**:
-
-```powershell
-pyrevit extend ui Lora https://github.com/waiyn0421-prog/Lora.git --branch=feature/view-aligner-studio-v2
-```
-
-Do not install a duplicate Lora next to an existing one. If you already have a working main-branch installation, use a clean Windows test profile/VM, or back it up and temporarily test the feature branch in an isolated extension directory with only one Lora registered. Close Revit when changing extension files. Never overwrite uncommitted local changes.
-
-After qualification and promotion to main, existing Git-tracked main-branch installations can be updated with:
-
-```powershell
-pyrevit extensions update Lora
-```
-
-New stable installs will still use the existing main-branch command:
+**New users** — close Revit and run in PowerShell:
 
 ```powershell
 pyrevit extend ui Lora https://github.com/waiyn0421-prog/Lora.git --branch=main
 ```
 
-Confirm command availability via `pyrevit extensions help Lora` or `pyrevit --help` on your installed CLI. Reload pyRevit/reopen Revit. These commands are distribution instructions, not evidence of a live installation test. **The main branch does not get the new candidate until approved and merged.**
+**Existing users** with a Git-tracked Lora main-branch installation — close Revit and run:
+
+```powershell
+pyrevit extensions update Lora
+```
+
+Reopen Revit. Do not install a duplicate extension alongside an existing one. Back up any local modifications; never overwrite uncommitted local changes. These commands are distribution instructions, not evidence of an installation test.
 
 ## User workflow
 
@@ -65,9 +57,9 @@ The existing guarded transaction is retained: precheck ownership, validity and p
 - Python compilation, Python 2-compatible grammar parsing and XAML XML well-formedness/named-control checks. These are static checks; XML validation does not exercise WPF parsing or CLR event bindings.
 - New 96x96 transparent PNG icon visually inspected at 96 and 32 pixels.
 
-## Live qualification checklist (each target Revit version separately)
+## Optional maintainer qualification reference (not required for installation)
 
-Use a disposable non-workshared RVT and record exact Revit build, pyRevit version and engine. Preserve screenshots, before/after paper coordinates and the result report.
+For any future host verification, use a disposable non-workshared RVT and record exact Revit build, pyRevit version and engine. Preserve screenshots, before/after paper coordinates and the result report.
 
 - Launch WPF window; verify controls, layout, resize, keyboard cancel, reference dropdown and ribbon icon. Test screen scaling, long/non-ASCII names, multiple pages, search/filter persistence, select filtered and clear all.
 - Same scale/orientation horizontal plans with identical/different crops, separate levels; compare common grid intersections. Run X, Y and XY. Incompatible scale/rotation and split crops must skip. Model mode should reject nonplan reference.
