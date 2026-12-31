@@ -453,6 +453,67 @@ class Advanced(unittest.TestCase):
             self.assertEqual(len(names),len(set(names)))
             self.assertTrue('CancelButton' in names and 'ViewText' in names)
 
+    def test_studio_theme_matches_lora_palette_and_action_roles(self):
+        import xml.etree.ElementTree as ET
+        x='{http://schemas.microsoft.com/winfx/2006/xaml}'
+        w='{http://schemas.microsoft.com/winfx/2006/xaml/presentation}'
+        resources=[]
+        for filename,action in (('StudioSetup.xaml','NextButton'),('StudioReview.xaml','CreateButton')):
+            content=(COMMAND.parent/filename).read_text(encoding='utf-8')
+            root=ET.fromstring(content)
+            self.assertEqual(root.attrib['Background'],'#151C2D')
+            self.assertEqual(root.attrib['Foreground'],'#F3F5FF')
+            self.assertEqual(root.attrib['FontFamily'],'Segoe UI')
+            self.assertIn('LORA  /  DOCUMENTATION TOOLS',content)
+            self.assertIn('#8057E8',content)
+            self.assertIn('#B18CFF',content)
+            self.assertNotIn('#D9B566',content)
+            self.assertIn('PART_Popup',content)
+            nodes={n.attrib[x+'Name']:n for n in root.iter() if x+'Name' in n.attrib}
+            self.assertEqual(nodes[action].attrib['Style'],'{StaticResource Action}')
+            self.assertNotIn('Style',nodes['CancelButton'].attrib)
+            resources.append(ET.tostring(root.find(w+'Window.Resources')))
+        self.assertEqual(resources[0],resources[1])
+    def test_shared_lora_fallback_dialog_routing(self):
+        h=Harness(); seen=[]
+        native=sys.modules.get('LoraDialogTheme')
+        def select(items,**kw):
+            seen.append(('single',kw['title']))
+            return h.select(items,**kw)
+        def check(items,**kw):
+            seen.append(('checklist',kw['title']))
+            return h.select(items,**kw)
+        def confirm(msg,**kw):
+            seen.append(('confirm',kw['title']))
+            return h.alert(msg,**kw)
+        def alert(msg,**kw):
+            seen.append(('alert',kw['title']))
+            return h.alert(msg,**kw)
+        sys.modules['LoraDialogTheme']=types.SimpleNamespace(lora_select_from_list=select,
+            lora_checklist_from_list=check,lora_confirm=confirm,lora_alert=alert)
+        try:
+            h.run()
+            self.assertEqual(len(h.doc.calls),3)
+            self.assertTrue(any(kind=='checklist' and 'Sources' in title for kind,title in seen))
+            self.assertTrue(any(kind=='single' and 'Final dimension type' in title for kind,title in seen))
+            self.assertTrue(any(kind=='confirm' for kind,title in seen))
+            self.assertTrue(any(kind=='alert' and 'Result' in title for kind,title in seen))
+        finally:
+            if native is None:sys.modules.pop('LoraDialogTheme',None)
+            else:sys.modules['LoraDialogTheme']=native
+    def test_shared_theme_exception_preserves_native_fallback(self):
+        native=sys.modules.get('LoraDialogTheme')
+        def fail(*args,**kwargs):raise RuntimeError('WPF unavailable')
+        sys.modules['LoraDialogTheme']=types.SimpleNamespace(lora_select_from_list=fail,
+            lora_checklist_from_list=fail,lora_confirm=fail,lora_alert=fail)
+        try:
+            h=Harness().run()
+            self.assertEqual(len(h.doc.calls),3)
+            self.assertIn('Committed dimensions: 3',h.alerts[-1])
+        finally:
+            if native is None:sys.modules.pop('LoraDialogTheme',None)
+            else:sys.modules['LoraDialogTheme']=native
+
 class Event:
     def __init__(self):self.handlers=[]
     def __iadd__(self,handler):self.handlers.append(handler);return self
@@ -490,6 +551,7 @@ class FakeWindow:
         self.controls={el.attrib[name]:Control() for el in ET.parse(path).getroot().iter() if name in el.attrib}
         self.action=action;self.closed=False
     def FindName(self,n):return self.controls[n]
+    def FindResource(self,n):return {'SelectedDimensionBrush':'violet','ExcludedDimensionBrush':'muted'}[n]
     def Close(self):self.closed=True
     def ShowDialog(self):self.action(self)
 
@@ -498,7 +560,7 @@ class ControllerTests(unittest.TestCase):
         self.h=Harness(host=True,links=1).run()
         self.E=sys.modules['LoraAutoDimStudio'];self.doc=self.h.doc;self.view=self.doc.ActiveView
         win=types.ModuleType('System.Windows')
-        mods={'System':types.ModuleType('System'),'System.Windows':win,
+        mods={'clr':types.SimpleNamespace(AddReference=lambda name:None),'System':types.ModuleType('System'),'System.Windows':win,
               'System.Windows.Markup':types.SimpleNamespace(XamlReader=object),
               'System.Windows.Interop':types.SimpleNamespace(WindowInteropHelper=object),
               'System.Windows.Controls':types.SimpleNamespace(CheckBox=Control,Canvas=Control,TextBlock=Control),
@@ -536,6 +598,8 @@ class ControllerTests(unittest.TestCase):
             boxes=w.FindName('ProposalPanel').Children
             self.assertFalse(boxes[0].IsEnabled)
             self.assertTrue(boxes[1].IsEnabled)
+            self.assertEqual([line.Stroke for line in w.FindName('Drawing').Children],['muted','violet'])
+            w.FindName('Drawing').ActualWidth=0
             w.FindName('ClearCats').Click.emit() if 'ClearCats' in w.controls else None
             w.FindName('NoneButton').Click.emit()
             self.assertFalse(w.FindName('CreateButton').IsEnabled)
