@@ -105,6 +105,19 @@ class Dimension:
     def GetType(self): return types.SimpleNamespace(Name='Dimension')
     def GetTypeId(self): return Id(200)
 
+class ExistingDimension(Dimension):
+    def __init__(self,eid,y,length=10,pinned=False,locked=False,segments=1):
+        Dimension.__init__(self,[Ref(eid+5000,'{}:1:SURFACE'.format(eid+5000)),Ref(eid+5000,'{}:2:SURFACE'.format(eid+5000))])
+        self.Id=Id(eid);self.OwnerViewId=Id(77);self.Pinned=pinned;self.GroupId=Id(-1)
+        self.IsLocked=locked;self.AreSegmentsEqual=False;self.AreReferencesAvailable=True
+        self.Origin=XYZ(length/2,y,7);self.Value=length;self.NumberOfSegments=segments
+        self.Curve=types.SimpleNamespace(Direction=XYZ(1,0,0),GetType=lambda:types.SimpleNamespace(Name='Line'))
+        self.Segments=[] if segments==1 else [types.SimpleNamespace(Origin=XYZ(length*(i+.5)/segments,y,7),Value=length/segments,IsLocked=locked) for i in range(segments)]
+    def translated(self,delta):
+        item=ExistingDimension(self.Id.Value,self.Origin.Y+delta.Y,self.Value,self.Pinned,self.IsLocked,self.NumberOfSegments)
+        item.References=self.References
+        return item
+
 class Grid:
     def __init__(self,doc,eid,y):
         self.Document=doc;self.Id=Id(eid);self.Category=types.SimpleNamespace(Id=Id(6))
@@ -541,7 +554,7 @@ class Advanced(unittest.TestCase):
     def test_xaml_is_well_formed_and_names_unique(self):
         import xml.etree.ElementTree as ET
         ns='{http://schemas.microsoft.com/winfx/2006/xaml}Name'
-        for filename in ('StudioSetup.xaml','StudioReview.xaml'):
+        for filename in ('StudioSetup.xaml','StudioReview.xaml','StudioTidy.xaml'):
             root=ET.parse(COMMAND.parent/filename).getroot()
             names=[el.attrib[ns] for el in root.iter() if ns in el.attrib]
             self.assertEqual(len(names),len(set(names)))
@@ -608,6 +621,65 @@ class Advanced(unittest.TestCase):
             if native is None:sys.modules.pop('LoraDialogTheme',None)
             else:sys.modules['LoraDialogTheme']=native
 
+class TidyTests(unittest.TestCase):
+    def setUp(self):
+        import importlib
+        self.h=Harness(links=0).run()
+        self.doc=self.h.doc;self.view=self.doc.ActiveView
+        sys.modules.pop('LoraAutoDimTidy',None)
+        self.T=importlib.import_module('LoraAutoDimTidy')
+        self.doc.elements.extend([ExistingDimension(701,0,5),ExistingDimension(702,.1,10),ExistingDimension(703,2,7,pinned=True)])
+        self.doc.Regenerate=lambda:None
+        def move(doc,eid,delta):
+            prior=doc.GetElement(eid);doc.elements[doc.elements.index(prior)]=prior.translated(delta)
+        self.T.DB.ElementTransformUtils=types.SimpleNamespace(MoveElement=move)
+    def test_tidy_only_moves_colliding_longer_dimension(self):
+        records,notes=self.T.scan(self.doc,self.view)
+        moves,unresolved=self.T.plan(records,self.view,6)
+        self.assertEqual([m['record']['id'] for m in moves],[702])
+        self.assertEqual(unresolved,[])
+        self.assertEqual(self.doc.GetElement(Id(702)).Origin.Y,.1)
+        self.assertIn('pinned',' '.join(notes))
+        self.assertEqual(self.T.apply(self.doc,self.view,records,moves),1)
+        self.assertGreater(self.doc.GetElement(Id(702)).Origin.Y,2)
+        self.assertEqual(self.doc.GetElement(Id(703)).Origin.Y,2)
+    def test_selected_only_keeps_other_dimensions_fixed(self):
+        records,_=self.T.scan(self.doc,self.view)
+        moves,_=self.T.plan(records,self.view,6,{701},reverse=True)
+        self.assertEqual([m['record']['id'] for m in moves],[701])
+        self.assertLess(moves[0]['delta'].Y,0)
+    def test_nonoverlapping_spacing_no_move(self):
+        records,_=self.T.scan(self.doc,self.view)
+        moves,_=self.T.plan(records,self.view,1,{703})
+        self.assertEqual(moves,[])
+    def test_invalid_spacing_rejected(self):
+        records,_=self.T.scan(self.doc,self.view)
+        for value in (0,31,'nan','inf'):
+            with self.assertRaises(ValueError):self.T.plan(records,self.view,value)
+    def test_multisegment_and_locked_dimensions(self):
+        self.doc.elements.append(ExistingDimension(704,4,12,locked=True,segments=3))
+        records,_=self.T.scan(self.doc,self.view)
+        r=next(r for r in records if r['id']==704)
+        self.assertTrue(r['fixed']);self.assertEqual(r['values'],(4,4,4))
+    def test_commit_failure_rolls_back_entire_move(self):
+        records,_=self.T.scan(self.doc,self.view);moves,_=self.T.plan(records,self.view,6)
+        self.doc.commit_fail=True
+        with self.assertRaises(RuntimeError):self.T.apply(self.doc,self.view,records,moves)
+        self.assertEqual(self.doc.GetElement(Id(702)).Origin.Y,.1)
+    def test_unexpected_move_rolls_back(self):
+        records,_=self.T.scan(self.doc,self.view);moves,_=self.T.plan(records,self.view,6)
+        self.T.DB.ElementTransformUtils.MoveElement=lambda doc,eid,delta:None
+        with self.assertRaises(RuntimeError):self.T.apply(self.doc,self.view,records,moves)
+        self.assertEqual(self.doc.GetElement(Id(702)).Origin.Y,.1)
+    def test_stale_preview_rejected(self):
+        records,_=self.T.scan(self.doc,self.view);moves,_=self.T.plan(records,self.view,6)
+        self.doc.GetElement(Id(702)).Pinned=True
+        with self.assertRaises(ValueError):self.T.apply(self.doc,self.view,records,moves)
+    def test_custom_text_is_protected(self):
+        self.doc.GetElement(Id(702)).ValueOverride='CUSTOM'
+        records,_=self.T.scan(self.doc,self.view)
+        self.assertTrue(next(r for r in records if r['id']==702)['fixed'])
+
 class Event:
     def __init__(self):self.handlers=[]
     def __iadd__(self,handler):self.handlers.append(handler);return self
@@ -622,8 +694,12 @@ class Control:
     def __init__(self):
         self.Text='';self.Content='';self.IsEnabled=True;self._checked=False
         self._index=-1;self.Children=Children();self.Items=Children()
-        self.Checked=Event();self.Unchecked=Event();self.Click=Event();self.SelectionChanged=Event();self.SizeChanged=Event()
+        self.Checked=Event();self.Unchecked=Event();self.Click=Event();self.SelectionChanged=Event();self.SizeChanged=Event();self.TextChanged=Event()
         self.ActualWidth=400;self.ActualHeight=300
+    @staticmethod
+    def SetLeft(el,value):el.left=value
+    @staticmethod
+    def SetTop(el,value):el.top=value
     @property
     def IsChecked(self):return self._checked
     @IsChecked.setter
@@ -645,7 +721,7 @@ class FakeWindow:
         self.controls={el.attrib[name]:Control() for el in ET.parse(path).getroot().iter() if name in el.attrib}
         self.action=action;self.closed=False
     def FindName(self,n):return self.controls[n]
-    def FindResource(self,n):return {'SelectedDimensionBrush':'violet','ExcludedDimensionBrush':'muted'}[n]
+    def FindResource(self,n):return {'SelectedDimensionBrush':'violet','ExcludedDimensionBrush':'muted','ContextBrush':'context'}[n]
     def Close(self):self.closed=True
     def ShowDialog(self):self.action(self)
 
@@ -706,7 +782,7 @@ class ControllerTests(unittest.TestCase):
             boxes=w.FindName('ProposalPanel').Children
             self.assertFalse(boxes[0].IsEnabled)
             self.assertTrue(boxes[1].IsEnabled)
-            self.assertEqual([line.Stroke for line in w.FindName('Drawing').Children],['muted','violet'])
+            self.assertEqual([line.Stroke for line in w.FindName('Drawing').Children if getattr(line,'Tag',None)=='dimension'],['muted','violet'])
             w.FindName('Drawing').ActualWidth=0
             w.FindName('ClearCats').Click.emit() if 'ClearCats' in w.controls else None
             w.FindName('NoneButton').Click.emit()
@@ -716,6 +792,38 @@ class ControllerTests(unittest.TestCase):
         result=self.UI.review(str(COMMAND.parent),None,self.doc,self.view,[old,fresh],self.h.helper.get_dimension_types(self.doc),[])
         self.assertEqual(result['items'],[fresh])
         self.assertEqual(len(self.doc.calls),6)
+    def test_preview_context_uses_link_transform(self):
+        context=self.UI.preview_context(self.view,self.E.scan_sources(self.doc,self.view))
+        self.assertTrue(any(abs(p[0]-100)<1e-6 and abs(p[1]-200)<1e-6 for line in context for p in line))
+
+    def test_tidy_entry_from_setup(self):
+        self.UI.window=lambda path,uidoc:FakeWindow(path,lambda w:w.FindName('TidyButton').Click.emit())
+        result=self.UI.setup(str(COMMAND.parent),None,self.view,self.E.scan_sources(self.doc,self.view),{})
+        self.assertEqual(result,{'action':'tidy'})
+
+    def test_tidy_preview_cancel_and_apply(self):
+        import importlib
+        sys.modules.pop('LoraAutoDimTidy',None)
+        T=importlib.import_module('LoraAutoDimTidy')
+        self.doc.elements.extend([ExistingDimension(701,0,5),ExistingDimension(702,.1,10)])
+        records,notes=T.scan(self.doc,self.view)
+        def action(w):
+            self.assertTrue(w.FindName('ApplyButton').IsEnabled)
+            w.FindName('ZoomIn').Click.emit()
+            w.FindName('CancelButton').Click.emit()
+        self.UI.window=lambda path,uidoc:FakeWindow(path,action)
+        self.assertIsNone(self.UI.tidy_setup(str(COMMAND.parent),None,self.doc,self.view,records,notes,set()))
+        def apply_preview(w):
+            w.FindName('SpacingText').Text='8'
+            w.FindName('SpacingText').TextChanged.emit()
+            self.assertFalse(w.FindName('ApplyButton').IsEnabled)
+            w.FindName('PreviewButton').Click.emit()
+            w.FindName('ApplyButton').Click.emit()
+        self.UI.window=lambda path,uidoc:FakeWindow(path,apply_preview)
+        moves=self.UI.tidy_setup(str(COMMAND.parent),None,self.doc,self.view,records,notes,set())
+        self.assertEqual([m['record']['id'] for m in moves],[702])
+        self.assertEqual(self.doc.GetElement(Id(702)).Origin.Y,.1)
+
     def test_review_back_returns_without_write(self):
         fresh=self.E.proposal(self.doc,[Ref(99,'99:1:SURFACE'),Ref(99,'99:2:SURFACE')],XYZ(0,5,0),XYZ(5,5,0),'New','new')
         before=list(self.doc.calls)

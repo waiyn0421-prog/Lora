@@ -40,7 +40,7 @@ def alert_dialog(message,title=TITLE,yes=False,no=False):
 
 try:
     # Always load the matching published helpers, not a stale session module.
-    for name in ('LoraAutoDimUI','LoraAutoDimStudio','LoraAutoDim'):
+    for name in ('LoraAutoDimUI','LoraAutoDimTidy','LoraAutoDimStudio','LoraAutoDim'):
         sys.modules.pop(name,None)
     import LoraAutoDim as H
     import LoraAutoDimStudio as E
@@ -128,6 +128,23 @@ def run():
                 UI=None;settings=fallback_setup(rows,view,last)
         else:settings=fallback_setup(rows,view,last)
         if settings is None:return
+        if settings.get('action')=='tidy':
+            # The graphical before/after preview is mandatory for writes.
+            import LoraAutoDimTidy as T
+            records,tidy_notes=T.scan(doc,view)
+            if not records:
+                alert_dialog('No eligible linear dimension lines found.\n'+'\n'.join(tidy_notes[:20]),title=TITLE+' | Tidy');return
+            selected_ids=set(H.id_value(i) for i in uidoc.Selection.GetElementIds())
+            selected_ids=selected_ids.intersection(r['id'] for r in records)
+            moves=UI.tidy_setup(ROOT,uidoc,doc,view,records,tidy_notes,selected_ids)
+            if not moves:return
+            if not alert_dialog('Apply {} previewed dimension-line moves? Existing dimensions will not be deleted or recreated.'.format(len(moves)),title=TITLE+' | Confirm tidy',yes=True,no=True):return
+            try:
+                moved=T.apply(doc,view,records,moves)
+                alert_dialog('Moved {} existing dimensions. Review the active view and use Revit Undo if needed.'.format(moved),title=TITLE+' | Tidy result')
+            except Exception as ex:
+                alert_dialog('Tidy could not complete. No successful commit is reported.\n\n'+str(ex),title=TITLE+' | Tidy stopped')
+            return
         if settings.get('action')=='audit':
             alert_dialog(E.audit_dimensions(doc,view),title=TITLE+' | Read-only dimension audit');return
         settings=E.validate_settings(settings,view.Scale)
@@ -166,7 +183,7 @@ def run():
         if not types:
             alert_dialog('No host linear dimension type was found. Load or create a linear type in the host project.\n\n{}'.format(H.get_dimension_types.last_diagnostics),title=TITLE);return
         if UI:
-            try:review=UI.review(ROOT,uidoc,doc,view,items,types,notes)
+            try:review=UI.review(ROOT,uidoc,doc,view,items,types,notes,sources)
             except Exception as ex:
                 if not alert_dialog('Graphical review could not open. Continue using the native proposal list?\n\n{}'.format(ex),title=TITLE,yes=True,no=True):return
                 review=fallback_review(doc,view,items,types,notes)

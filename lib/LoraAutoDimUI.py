@@ -153,6 +153,8 @@ def setup(directory,uidoc,view,rows,presets,last=None):
 
     def audit(*_):
         result[0]={'action':'audit'};w.Close()
+    def tidy(*_):
+        result[0]={'action':'tidy'};w.Close()
     def cancel(*_):w.Close()
     for b in source_boxes.values(): b.Checked+=refresh_sources;b.Unchecked+=refresh_sources
     for b in cat_boxes.values(): b.Checked+=refresh_rules;b.Unchecked+=refresh_rules
@@ -161,7 +163,7 @@ def setup(directory,uidoc,view,rows,presets,last=None):
     c('AllCats').Click+=lambda *_:select_all(True)
     c('ClearCats').Click+=lambda *_:select_all(False)
     c('PaperCheck').Checked+=paper_changed;c('PaperCheck').Unchecked+=paper_changed
-    c('NextButton').Click+=accept;c('AuditButton').Click+=audit;c('CancelButton').Click+=cancel
+    c('NextButton').Click+=accept;c('AuditButton').Click+=audit;c('TidyButton').Click+=tidy;c('CancelButton').Click+=cancel
     busy[0]=False;refresh_sources();apply_profile()
     # Back-to-setup keeps the source selection for this command only.
     if last and 'sources' in last:
@@ -174,7 +176,74 @@ def setup(directory,uidoc,view,rows,presets,last=None):
     return result[0]
 
 
-def review(directory,uidoc,doc,view,items,types,notes):
+def preview_context(view,sources,limit=500):
+    """Read-only schematic model context: actual wall/grid axes and family bounds."""
+    result=[]
+    def project(p):return (p.DotProduct(view.RightDirection),p.DotProduct(view.UpDirection))
+    for row in sources or []:
+        for el in row['elements']:
+            try:
+                cat=E.category(el)
+                if cat in ('Walls','Grids'):
+                    curve=el.Location.Curve if cat=='Walls' else el.Curve
+                    if curve.GetType().Name!='Line':continue
+                    pts=[project(H.source_point(curve.GetEndPoint(i),row['transform'])) for i in (0,1)]
+                    result.append(tuple(pts))
+                elif cat in ('Doors','Windows','Structural Columns'):
+                    pts=[project(p) for p in E.box_corners(el,row['transform'])]
+                    if not pts:continue
+                    x0,x1=min(p[0] for p in pts),max(p[0] for p in pts)
+                    y0,y1=min(p[1] for p in pts),max(p[1] for p in pts)
+                    corners=[(x0,y0),(x1,y0),(x1,y1),(x0,y1)]
+                    result.extend((corners[i],corners[(i+1)%4]) for i in range(4))
+                if len(result)>=limit:return result[:limit]
+            except Exception:continue
+    return result
+
+
+def scene_line(view,a,b):
+    right,up=view.RightDirection,view.UpDirection
+    return ((a.DotProduct(right),a.DotProduct(up)),(b.DotProduct(right),b.DotProduct(up)))
+
+
+def draw_scene(w,canvas,lines,context,zoom=1.0):
+    """Draw scene from plain 2D coordinates. Labels are IDs, not fabricated values."""
+    canvas.Children.Clear()
+    width,height=float(canvas.ActualWidth),float(canvas.ActualHeight)
+    if width<60 or height<60:return
+    pts=[p for coords in context for p in coords]+[p for row in lines for p in row['coords']]
+    if not pts:return
+    minx,maxx=min(p[0] for p in pts),max(p[0] for p in pts)
+    miny,maxy=min(p[1] for p in pts),max(p[1] for p in pts)
+    factor=min((width-50)/max(maxx-minx,0.1),(height-50)/max(maxy-miny,0.1))*zoom
+    cx,cy=(minx+maxx)/2.0,(miny+maxy)/2.0
+    def screen(p):return (width/2+(p[0]-cx)*factor,height/2-(p[1]-cy)*factor)
+    def stroke(a,b,brush,thickness,role):
+        line=WpfLine();line.X1=a[0];line.Y1=a[1];line.X2=b[0];line.Y2=b[1]
+        line.Stroke=brush;line.StrokeThickness=thickness;line.Tag=role
+        canvas.Children.Add(line)
+    context_brush=w.FindResource('ContextBrush')
+    for a,b in context:stroke(screen(a),screen(b),context_brush,1,'context')
+    for row in lines:
+        a,b=[screen(p) for p in row['coords']]
+        brush=w.FindResource(row['brush'])
+        stroke(a,b,brush,row.get('width',2),'dimension')
+        dx,dy=b[0]-a[0],b[1]-a[1]
+        length=(dx*dx+dy*dy)**0.5
+        if length<0.1:continue
+        tx,ty=dx/length,dy/length
+        nx,ny=-ty,tx
+        if row.get('ticks',True):
+            for x,y in (a,b):
+                stroke((x+nx*7,y+ny*7),(x-nx*7,y-ny*7),brush,1,'witness')
+                stroke((x-3*(tx+nx),y-3*(ty+ny)),(x+3*(tx+nx),y+3*(ty+ny)),brush,1.5,'tick')
+        if row.get('label'):
+            label=TextBlock();label.Text=row['label'];label.Foreground=brush;label.FontSize=11
+            Canvas.SetLeft(label,(a[0]+b[0])/2+nx*9);Canvas.SetTop(label,(a[1]+b[1])/2+ny*9-8)
+            canvas.Children.Add(label)
+
+
+def review(directory,uidoc,doc,view,items,types,notes,sources=None):
     w=window(os.path.join(directory,'StudioReview.xaml'),uidoc)
     c=lambda name:w.FindName(name)
     result=[None];busy=[False]; boxes=[]; duplicate=[set()]; scan_notes=[[]]; scan_blocked=[False]
@@ -183,9 +252,13 @@ def review(directory,uidoc,doc,view,items,types,notes):
     for label in labels:
         if 'architect' in label.lower() or 'linear' in label.lower():
             c('TypeBox').SelectedItem=label;break
-    for item in items:
-        b=check(c('ProposalPanel'),'{} | {}'.format(item['rule'],item['owner']),True)
+    for i,item in enumerate(items):
+        b=check(c('ProposalPanel'),'#{:03d} | {} | {} references | {}'.format(i+1,item['rule'],len(item['refs']),item['owner']),True)
         boxes.append(b)
+
+    context=preview_context(view,sources)
+    zoom=[1.0]
+    c('ContextCheck').IsChecked=True;c('LabelCheck').IsChecked=True
 
     def chosen_items():
         return [item for item,b in zip(items,boxes) if b.IsEnabled and checked(b)]
@@ -195,24 +268,20 @@ def review(directory,uidoc,doc,view,items,types,notes):
         # Update state even before the canvas is measured.
         c('Status').Text='{} selected | {} duplicate proposals blocked'.format(len(chosen_items()),len(duplicate[0]))
         c('CreateButton').IsEnabled=bool(chosen_items()) and not scan_blocked[0]
-        canvas=c('Drawing');canvas.Children.Clear()
-        width,height=float(canvas.ActualWidth),float(canvas.ActualHeight)
-        if width<40 or height<40:return
-        try:
-            right,up=view.RightDirection,view.UpDirection
-            lines=[[(p.DotProduct(right),p.DotProduct(up)) for p in (item['line'].GetEndPoint(0),item['line'].GetEndPoint(1))] for item in items]
-        except Exception:return
-        pts=[p for line in lines for p in line]
-        if not pts:return
-        minx,maxx=min(p[0] for p in pts),max(p[0] for p in pts)
-        miny,maxy=min(p[1] for p in pts),max(p[1] for p in pts)
-        zoom=min((width-30)/max(maxx-minx,0.01),(height-30)/max(maxy-miny,0.01))
-        def draw(a,b,brush,thickness):
-            line=WpfLine();line.X1=15+(a[0]-minx)*zoom;line.X2=15+(b[0]-minx)*zoom
-            line.Y1=height-15-(a[1]-miny)*zoom;line.Y2=height-15-(b[1]-miny)*zoom
-            line.Stroke=brush;line.StrokeThickness=thickness;canvas.Children.Add(line)
-        for coords,box in zip(lines,boxes):
-            draw(coords[0],coords[1],w.FindResource('SelectedDimensionBrush') if box.IsEnabled and checked(box) else w.FindResource('ExcludedDimensionBrush'),2 if box.IsEnabled and checked(box) else 1)
+        lines=[]
+        for i,(item,box) in enumerate(zip(items,boxes)):
+            active=box.IsEnabled and checked(box)
+            try:
+                coords=scene_line(view,item['line'].GetEndPoint(0),item['line'].GetEndPoint(1))
+                lines.append({'coords':coords,'brush':'SelectedDimensionBrush' if active else 'ExcludedDimensionBrush',
+                              'width':2 if active else 1,'label':'#{:03d}'.format(i+1) if checked(c('LabelCheck')) and active else '',
+                              'ticks':active})
+            except Exception:continue
+        draw_scene(w,c('Drawing'),lines,context if checked(c('ContextCheck')) else [],zoom[0])
+
+    def zoom_by(factor):
+        zoom[0]=max(0.5,min(4.0,zoom[0]*factor));render()
+    def fit(*_):zoom[0]=1.0;render()
 
     def type_changed(*_):
         if busy[0]:return
@@ -257,7 +326,61 @@ def review(directory,uidoc,doc,view,items,types,notes):
     for b in boxes:b.Checked+=render;b.Unchecked+=render
     c('TypeBox').SelectionChanged+=type_changed
     c('Drawing').SizeChanged+=render
+    c('ContextCheck').Checked+=render;c('ContextCheck').Unchecked+=render
+    c('LabelCheck').Checked+=render;c('LabelCheck').Unchecked+=render
+    c('ZoomIn').Click+=lambda *_:zoom_by(1.25);c('ZoomOut').Click+=lambda *_:zoom_by(0.8);c('FitButton').Click+=fit
     c('AllButton').Click+=lambda *_:choose_all(True);c('NoneButton').Click+=lambda *_:choose_all(False)
     c('CreateButton').Click+=create;c('BackButton').Click+=back;c('CancelButton').Click+=cancel
     type_changed();w.ShowDialog()
+    return result[0]
+
+
+def tidy_setup(directory,uidoc,doc,view,records,notes,selected_ids):
+    import LoraAutoDimTidy as T
+    w=window(os.path.join(directory,'StudioTidy.xaml'),uidoc)
+    c=lambda name:w.FindName(name)
+    result=[None];current=[[]]; valid=[False]; zoom=[1.0]
+    c('ViewText').Text='{} | 1:{} | Existing dimensions only'.format(view.Name,view.Scale)
+    c('SpacingText').Text='6'
+    c('SelectedOnly').IsEnabled=bool(selected_ids)
+    c('SelectedOnly').IsChecked=bool(selected_ids)
+    c('ReverseCheck').IsChecked=False
+    c('ApplyButton').IsEnabled=False
+    def render(*_):
+        lines=[]
+        for r in records:
+            lines.append({'coords':scene_line(view,r['a'],r['b']),'brush':'ExcludedDimensionBrush',
+                          'width':1,'ticks':False})
+        for m in current[0]:
+            lines.append({'coords':scene_line(view,m['a'],m['b']),'brush':'SelectedDimensionBrush',
+                          'label':str(m['record']['id']),'width':2})
+        draw_scene(w,c('Drawing'),lines,[],zoom[0])
+    def invalidate(*_):
+        valid[0]=False;current[0]=[];c('ApplyButton').IsEnabled=False
+        c('Status').Text='Settings changed. Refresh the preview before applying.'
+        render()
+    def recalc(*_):
+        valid[0]=False;c('ApplyButton').IsEnabled=False;current[0]=[]
+        try:
+            moves,unresolved=T.plan(records,view,c('SpacingText').Text,selected_ids if checked(c('SelectedOnly')) else None,checked(c('ReverseCheck')))
+            current[0]=moves;valid[0]=True
+            c('Status').Text='{} moves proposed | {} unresolved | {} dimensions scanned'.format(len(moves),len(unresolved),len(records))
+            detail=['Dimension {}: move {:.1f} mm on paper'.format(m['record']['id'],m['delta'].GetLength()*H.MM_PER_FOOT/view.Scale) for m in moves]
+            if unresolved:detail.append('Unresolved overlaps: '+', '.join(str(i) for i in unresolved))
+            c('Notes').Text='\n'.join(detail+notes[:100])
+            c('ApplyButton').IsEnabled=bool(moves)
+        except Exception as ex:c('Status').Text=str(ex)
+        render()
+    def accept(*_):
+        if valid[0] and current[0]:
+            result[0]=current[0];w.Close()
+    def zoom_by(factor):
+        zoom[0]=max(0.5,min(4.0,zoom[0]*factor));render()
+    def fit(*_):zoom[0]=1.0;render()
+    c('SpacingText').TextChanged+=invalidate
+    for name in ('SelectedOnly','ReverseCheck'):
+        c(name).Checked+=invalidate;c(name).Unchecked+=invalidate
+    c('PreviewButton').Click+=recalc;c('ApplyButton').Click+=accept;c('CancelButton').Click+=lambda *_:w.Close()
+    c('Drawing').SizeChanged+=render;c('ZoomIn').Click+=lambda *_:zoom_by(1.25);c('ZoomOut').Click+=lambda *_:zoom_by(0.8);c('FitButton').Click+=fit
+    recalc();w.ShowDialog()
     return result[0]
