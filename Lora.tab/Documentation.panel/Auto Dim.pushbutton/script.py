@@ -73,7 +73,7 @@ def save_config(settings,presets):
     except Exception as ex:return 'Local preset could not be saved: '+str(ex)
 
 def fallback_setup(rows,view,last):
-    labels=dict((r['label'],r['key']) for r in rows if r['state']!='blocked')
+    labels=dict((g['label'],g['keys']) for g in E.source_groups(rows) if g['enabled'])
     chosen=select_dialog(sorted(labels),title=TITLE+' | Sources',multiselect=True,button_name='Continue')
     if not chosen:return None
     profiles=dict((a,(b,c)) for a,b,c in E.PROFILE_RULES)
@@ -88,7 +88,7 @@ def fallback_setup(rows,view,last):
         if not options:return None
         rules=[mapping[label] for label in options]
     scope='picked' if 'clear' in rules else 'view'
-    return E.validate_settings({'sources':[labels[x] for x in chosen],'categories':list(cats),'rules':list(rules),
+    return E.validate_settings({'sources':[key for x in chosen for key in labels[x]],'categories':list(cats),'rules':list(rules),
         'scope':scope,'offset':600,'spacing':250,'paper':False,'reverse':False,'avoid':True,'profile':profile},view.Scale)
 
 def fallback_review(doc,view,items,types,notes):
