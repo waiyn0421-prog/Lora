@@ -53,18 +53,16 @@ def setup(directory,uidoc,view,rows,presets,last=None):
     busy=[True]
     c('ViewText').Text='{}  |  1:{}  |  Setup - no model writes'.format(view.Name,view.Scale)
     source_boxes={};cat_boxes={};rule_boxes={}
-    available={}
-    for row in rows:
-        counts=H.category_counts(row['elements'])
-        label=row['label']
-        if row['state']=='auto':
-            label+='  ({} supported elements)'.format(sum(counts.get(k,0) for k in E.SUPPORTED))
-        else:
-            label+='  - '+row['note']
-        box=check(c('SourcePanel'),label,row['key']=='host' or row['state']=='auto')
-        box.IsEnabled=row['state']!='blocked'
-        if not box.IsEnabled: box.IsChecked=False
-        source_boxes[row['key']]=box
+    groups=E.source_groups(rows)
+    for group in groups:
+        box=check(c('SourcePanel'),group['label'],group['default'])
+        box.IsEnabled=group['enabled']
+        if not box.IsEnabled:box.IsChecked=False
+        source_boxes[group['key']]=box
+
+    def selected_keys():
+        return [key for group in groups if source_boxes[group['key']].IsEnabled
+                and checked(source_boxes[group['key']]) for key in group['keys']]
     # Start in architectural profile; a linked-only host can simply uncheck Host.
     default=last or {}
     set_items(c('ScopeBox'),['Active view','Pick elements','Pick enclosing area'])
@@ -97,7 +95,8 @@ def setup(directory,uidoc,view,rows,presets,last=None):
     def refresh_sources(*_):
         if busy[0]: return
         busy[0]=True
-        selected_rows=[r for r in rows if checked(source_boxes[r['key']]) and source_boxes[r['key']].IsEnabled]
+        keys=set(selected_keys())
+        selected_rows=[r for r in rows if r['key'] in keys]
         unknown=any(r['state']=='manual' or (c('ScopeBox').SelectedIndex==1 and r['link'] is not None) for r in selected_rows)
         counts=H.category_counts([el for r in selected_rows for el in r['elements']])
         for cat,b in cat_boxes.items():
@@ -139,7 +138,7 @@ def setup(directory,uidoc,view,rows,presets,last=None):
 
     def accept(*_):
         try:
-            data={'sources':[k for k,b in source_boxes.items() if b.IsEnabled and checked(b)],
+            data={'sources':selected_keys(),
                   'categories':[k for k,b in cat_boxes.items() if b.IsEnabled and checked(b)],
                   'rules':[k for k,b in rule_boxes.items() if b.IsEnabled and checked(b)],
                   'scope':['view','picked','area'][c('ScopeBox').SelectedIndex],
@@ -167,7 +166,9 @@ def setup(directory,uidoc,view,rows,presets,last=None):
     # Back-to-setup keeps the source selection for this command only.
     if last and 'sources' in last:
         busy[0]=True
-        for key,b in source_boxes.items():b.IsChecked=b.IsEnabled and key in last['sources']
+        for group in groups:
+            b=source_boxes[group['key']]
+            b.IsChecked=b.IsEnabled and bool(set(group['keys']).intersection(last['sources']))
         busy[0]=False;refresh_sources();apply_profile()
     w.ShowDialog()
     return result[0]

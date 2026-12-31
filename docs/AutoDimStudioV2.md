@@ -21,6 +21,10 @@
 - Stable-reference signature checking occurs in review and again before commit. An Autodesk native dimension may reject a converted linked reference. The command tries the recognized dimension wrapper only if parsing preserves the intended link instance/element and canonical tokens. If that proposal returns no native dimension, the verified original wrapper can be retried **after a confirmed subtransaction rollback**. Reference wrapper formats are not a guaranteed public API contract. Creation failures are reported, and only a committed host transaction can report committed dimensions.
 - If the WPF components cannot import/load, an explicit confirmation offers a simpler list workflow using default model offsets. The shared Lora checklist, selection and confirmation dialogs are attempted first; native pyRevit dialogs remain the last-resort fallback if shared WPF dialogs fail. It supports profiles and custom categories/rules, but no graphical preview, personal preset controls, or area picker in that fallback.
 
+## Main Revit link selection
+
+The source picker lists the host and each top-level Revit link type, using the type's Project Browser name rather than its instance name. All eligible visible placements of a checked RVT type are included automatically; each retains its separate instance ID and transform. Root types with no available visible placement are disabled. Nested link types are not shown or dimensioned by this direct-link workflow. A file separately linked directly into the host is a separate eligible root type. Hidden/unloaded or unsupported placements are skipped; Revit 2023 or an unavailable automatic scan may still require explicit visible element picks. The native list fallback uses the same grouped selection as the graphical dialog.
+
 ## Lora UI consistency
 
 The setup and final review windows follow the MEP Tag Creation dialog and LoraDialogTheme's navy/violet palette, Segoe UI, section headings, rounded primary actions, secondary buttons and contrast states. Preview line colors use the same violet and muted slate palette. No dimension geometry, source selection algorithm, type filtering, or transaction behavior was changed by the theme correction. Native Revit pick prompts remain native. Native WPF loading, interactions and screen scaling still require a Windows/Revit environment.
@@ -28,7 +32,7 @@ The setup and final review windows follow the MEP Tag Creation dialog and LoraDi
 ## Use in a live test
 
 1. Install a separate test copy from the feature branch, not alongside an enabled main copy with the same ribbon. Preserve an existing production installation and use disposable non-workshared RVTs. Confirm the branch/install path in pyRevit before running.
-2. Open a floor plan, RCP or engineering plan. Run **Lora → Auto Dim**. Check the host or wanted link instance(s). Pick a profile or customize categories/rules; choose scope and model/paper offset.
+2. Open a floor plan, RCP or engineering plan. Run **Lora → Auto Dim**. Check the host or desired main RVT file(s); visible placements are included automatically. Pick a profile or customize categories/rules; choose scope and model/paper offset.
 3. Click **Prepare dimensions**. For manual scope, complete Revit's native selection prompt (Tab/select links may be needed). If no valid items, read the scan notes before going back.
 4. In review choose the actual host linear dimension type, examine the proposed lines and notes, uncheck undesired items, and click **Create selected dimensions**. Cancel/back makes no model writes. Read failure notes and compare with native manual dimensions.
 5. Run Auto Dim → **Audit active view** for a read-only same-type duplicate/reference summary.

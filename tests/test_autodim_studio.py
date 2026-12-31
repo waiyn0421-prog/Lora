@@ -82,10 +82,17 @@ class Opening:
     def GetReferences(self,kind): return []
     def get_BoundingBox(self,view): return None
 
+class LinkType:
+    def __init__(self,eid,name='Architectural.rvt',nested=False):
+        self.Id=Id(eid);self.Name=name;self.IsNestedLink=nested
+    def GetParentId(self):return Id(301 if self.IsNestedLink else -1)
+
 class Link:
     def __init__(self,host,linked,eid,transform):
-        self.Document=host; self.linked=linked; self.Id=Id(eid); self.Name='Architectural.rvt'; self.transform=transform
-        self.Category=None
+        self.Document=host; self.linked=linked; self.Id=Id(eid); self.Name='Architectural.rvt : instance {}'.format(eid); self.transform=transform
+        self.Category=None;self.type_id=301;self.hidden=False
+    def GetTypeId(self):return Id(self.type_id)
+    def IsHidden(self,view):return self.hidden
     def GetLinkDocument(self): return self.linked
     def GetTotalTransform(self): return self.transform
 
@@ -148,8 +155,8 @@ class Collector:
         if len(args)==2:
             assert int(doc.Application.VersionNumber)>=2024
             self.items=list(doc.link_views[args[1].Value])
-    def WhereElementIsNotElementType(self): self.items=[e for e in self.items if not isinstance(e,DimensionType)]; return self
-    def WhereElementIsElementType(self): self.items=[e for e in self.items if isinstance(e,DimensionType)]; return self
+    def WhereElementIsNotElementType(self): self.items=[e for e in self.items if not isinstance(e,(DimensionType,LinkType))]; return self
+    def WhereElementIsElementType(self): self.items=[e for e in self.items if isinstance(e,(DimensionType,LinkType))]; return self
     def OfClass(self,cls): self.items=[e for e in self.items if isinstance(e,cls)]; return self
     def ToElements(self): return self.items
 
@@ -171,6 +178,7 @@ class Canceled(Exception): pass
 class Harness:
     def __init__(self,version=2024,host=False,links=1,profile='Architectural - Interior / working'):
         self.doc=Doc(version); self.doc.elements.append(DimensionType())
+        if links:self.doc.elements.append(LinkType(301))
         self.linked=Doc(version); self.linked.elements.extend([Wall(self.linked),Opening(self.linked)])
         self.links=[]; self.dialogs=[]; self.alerts=[]; self.profile=profile; self.host=host; self.manual=True
         self.review=True; self.style=True; self.picks=[]; self.pick_calls=0
@@ -183,7 +191,7 @@ class Harness:
     def select(self,options,**kw):
         title=kw['title']; self.dialogs.append(title)
         if 'Sources' in title:
-            return [o for o in options if (o=='Host model' and self.host) or o.startswith('Link:')]
+            return [o for o in options if (o=='Host model' and self.host) or (o!='Host model' and not o.startswith('Host model ('))]
         if 'Profile' in title: return self.profile
         if 'Final dimension type' in title: return options[0] if self.style else None
         if 'Review - check' in title: return options
@@ -203,7 +211,7 @@ class Harness:
                    BuiltInParameter=types.SimpleNamespace(ALL_MODEL_TYPE_NAME=0),DimensionType=DimensionType,Dimension=Dimension,
                    Wall=Wall,Options=type('Options',(),{}),PlanarFace=Face,XYZ=XYZ,Line=Line,ReferenceArray=ReferenceArray,
                    ViewType=types.SimpleNamespace(FloorPlan='FloorPlan',CeilingPlan='CeilingPlan',EngineeringPlan='EngineeringPlan'),
-                   RevitLinkInstance=Link,Reference=Ref,FamilyInstanceReferenceType=types.SimpleNamespace(Left='Left',Right='Right',Front='Front',Back='Back'),
+                   RevitLinkInstance=Link,RevitLinkType=LinkType,Reference=Ref,FamilyInstanceReferenceType=types.SimpleNamespace(Left='Left',Right='Right',Front='Front',Back='Back'),
                    ViewDetailLevel=types.SimpleNamespace(Fine='Fine'),Transaction=Tx,SubTransaction=Tx,
                    TransactionStatus=types.SimpleNamespace(Started='Started',Committed='Committed',RolledBack='RolledBack'))
         for k,v in attrs.items(): setattr(module,k,v)
@@ -325,6 +333,92 @@ class Tests(unittest.TestCase):
         el=types.SimpleNamespace(get_BoundingBox=lambda _:Box())
         self.assertFalse(h.helper.intersects_view_crop(el,view,Transform(100,100)))
         self.assertTrue(h.helper.intersects_view_crop(el,view,Transform()))
+
+    def test_browser_group_combines_repeated_root_placements(self):
+        h=Harness(links=2).run()
+        engine=sys.modules['LoraAutoDimStudio']
+        groups=engine.source_groups(engine.scan_sources(h.doc,h.doc.ActiveView))
+        self.assertEqual(len(groups),2)
+        self.assertEqual(groups[1]['label'],'Architectural.rvt (2 placements)')
+        self.assertEqual(groups[1]['keys'],['100','101'])
+        self.assertEqual(len(h.doc.calls),6)
+
+    def test_nested_type_never_listed_or_dimensioned(self):
+        h=Harness(links=2)
+        h.doc.elements.append(LinkType(302,'Nested Structure.rvt',True))
+        h.links[1].type_id=302
+        h.run()
+        engine=sys.modules['LoraAutoDimStudio']
+        groups=engine.source_groups(engine.scan_sources(h.doc,h.doc.ActiveView))
+        self.assertEqual([g['name'] for g in groups],['Host model','Architectural.rvt'])
+        self.assertEqual(groups[1]['keys'],['100'])
+        self.assertEqual(len(h.doc.calls),3)
+        self.assertTrue(all(r.ElementId.Value==100 for _,refs in h.doc.calls for r in refs))
+
+    def test_same_filename_separate_root_type_remains_selectable(self):
+        h=Harness(links=2)
+        h.doc.elements.append(LinkType(302,'Architectural.rvt',False))
+        h.links[1].type_id=302
+        h.run()
+        engine=sys.modules['LoraAutoDimStudio']
+        groups=engine.source_groups(engine.scan_sources(h.doc,h.doc.ActiveView))
+        self.assertNotEqual(groups[1]['label'],groups[2]['label'])
+        self.assertEqual([g['keys'] for g in groups[1:]],[['100'],['101']])
+
+    def test_hidden_and_unplaced_root_groups_disabled(self):
+        h=Harness(links=2)
+        h.doc.elements.extend([LinkType(302,'Hidden.rvt'),LinkType(303,'Unplaced.rvt')])
+        h.links[1].type_id=302
+        h.links[1].hidden=True
+        h.run()
+        engine=sys.modules['LoraAutoDimStudio']
+        groups={g['name']:g for g in engine.source_groups(engine.scan_sources(h.doc,h.doc.ActiveView))}
+        self.assertFalse(groups['Hidden.rvt']['enabled'])
+        self.assertFalse(groups['Unplaced.rvt']['enabled'])
+        self.assertEqual(groups['Hidden.rvt']['keys'],[])
+        self.assertEqual(len(h.doc.calls),3)
+
+    def test_root_group_skips_only_unavailable_placement(self):
+        h=Harness(links=2)
+        h.links[1].hidden=True
+        h.run()
+        engine=sys.modules['LoraAutoDimStudio']
+        group=engine.source_groups(engine.scan_sources(h.doc,h.doc.ActiveView))[1]
+        self.assertEqual(group['keys'],['100'])
+        self.assertIn('unavailable placements skipped',group['label'])
+        self.assertEqual(len(h.doc.calls),3)
+
+    def test_group_manual_picks_still_separate_by_instance(self):
+        h=Harness(version=2023,links=2).run()
+        self.assertEqual(h.pick_calls,1)
+        self.assertEqual(len(h.doc.calls),6)
+        engine=sys.modules['LoraAutoDimStudio']
+        group=engine.source_groups(engine.scan_sources(h.doc,h.doc.ActiveView))[1]
+        self.assertIn('explicit element picks needed',group['label'])
+        self.assertEqual(group['keys'],['100','101'])
+
+    def test_selection_of_one_main_file_not_other_root(self):
+        h=Harness(links=2)
+        h.doc.elements.append(LinkType(302,'Structure.rvt'))
+        h.links[1].type_id=302
+        original_select=h.select
+        def select(options,**kw):
+            if 'Sources' in kw['title']:
+                return [o for o in options if o.startswith('Structure.rvt')]
+            return original_select(options,**kw)
+        h.select=select
+        h.run()
+        self.assertEqual(len(h.doc.calls),3)
+        self.assertTrue(all(r.ElementId.Value==101 for _,refs in h.doc.calls for r in refs))
+
+    def test_unresolved_ancestry_is_not_a_selectable_source(self):
+        h=Harness(links=1)
+        h.links[0].type_id=999
+        h.run()
+        engine=sys.modules['LoraAutoDimStudio']
+        groups=engine.source_groups(engine.scan_sources(h.doc,h.doc.ActiveView))
+        self.assertFalse(any('100' in g['keys'] for g in groups))
+        self.assertFalse(h.doc.calls)
 
 class Advanced(unittest.TestCase):
     def setUp(self):
@@ -587,6 +681,20 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(config['rules'],['thickness'])
         self.assertEqual(config['preset_name'],'Office wall')
         self.assertEqual(config['offset'],6)
+    def test_visual_single_checkbox_expands_all_root_placements(self):
+        second=Link(self.doc,self.h.linked,101,Transform(150,200,30,True))
+        self.doc.elements.append(second)
+        self.doc.link_views[101]=self.h.linked.elements[:]
+        def action(w):
+            sources=w.FindName('SourcePanel').Children
+            self.assertEqual(len(sources),2)
+            self.assertEqual(sources[1].Content,'Architectural.rvt (2 placements)')
+            sources[0].IsChecked=False
+            w.FindName('NextButton').Click.emit()
+        self.UI.window=lambda path,uidoc:FakeWindow(path,action)
+        config=self.UI.setup(str(COMMAND.parent),None,self.view,self.E.scan_sources(self.doc,self.view),{})
+        self.assertEqual(config['sources'],['100','101'])
+
     def test_setup_cancel_returns_no_configuration(self):
         self.UI.window=lambda path,uidoc:FakeWindow(path,lambda w:w.FindName('CancelButton').Click.emit())
         self.assertIsNone(self.UI.setup(str(COMMAND.parent),None,self.view,self.E.scan_sources(self.doc,self.view),{}))
